@@ -11,6 +11,9 @@ export type MathOperationMode =
   | "mul_div"
   | "mixed";
 
+/** "blank" = fill-in questions like "12 + ? = 30"; "mixed" alternates with normal ones. */
+export type MathQuestionStyle = "normal" | "blank" | "mixed";
+
 export type MathQuestionStatus =
   | "DRAFT"
   | "READY"
@@ -24,6 +27,7 @@ export interface MathConfig {
   minNumber: number; // default 1
   maxNumber: number; // default 99
   operationMode: MathOperationMode; // default "mixed"
+  questionStyle?: MathQuestionStyle; // default "normal"
   allowNegative: boolean; // default false
   autoNext: boolean; // default true
   minPoints: number; // default 1
@@ -54,6 +58,8 @@ export interface MathQuestionPublicState {
   revealedAnswer: number | null; // null while ACTIVE/DRAFT/READY, revealed on TIME_UP/REVEAL
   isBoss?: boolean;
   pointMultiplier?: number;
+  /** Fill-in question: `expression` already holds "= result" and the "?" to find. */
+  isBlank?: boolean;
 }
 
 export interface MathQuestionHostState extends MathQuestionPublicState {
@@ -62,7 +68,7 @@ export interface MathQuestionHostState extends MathQuestionPublicState {
   number2: number;
   number3: number;
   operator1: MathOperator;
-  operator2: MathOperator;
+  operator2: MathOperator | "=";
 }
 
 export interface MathAnswerEvaluation {

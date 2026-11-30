@@ -1,12 +1,13 @@
 import { Router } from "express";
-import { isGameType } from "@tebak-kata/shared";
 import { requireHostAuth } from "../auth.js";
 import { asyncRoute, numberParam } from "../http.js";
+import type { AutoLive } from "../live/autoLive.js";
 import type { LiveAdapter } from "../live/liveAdapter.js";
 import type { GameSessionManager } from "../session/sessionManager.js";
+import { isEnabledGame } from "../env.js";
 
 /** PRD section 23 & 30 — START / PAUSE / RESUME / END LIVE, SWITCH GAME, ADD TIME. */
-export function sessionRouter(manager: GameSessionManager, adapter: LiveAdapter): Router {
+export function sessionRouter(manager: GameSessionManager, adapter: LiveAdapter, autoLive?: AutoLive): Router {
   const router = Router();
   router.use(requireHostAuth);
 
@@ -16,6 +17,8 @@ export function sessionRouter(manager: GameSessionManager, adapter: LiveAdapter)
     "/start",
     asyncRoute(async (req, res) => {
       const { tiktokUsername, ...overrides } = (req.body ?? {}) as Record<string, unknown>;
+      // A session started by hand replaces a pending auto restart (its "end stream" step would cut this one).
+      autoLive?.cancel();
       if (typeof tiktokUsername === "string" && tiktokUsername.trim()) {
         adapter.configure?.({ username: tiktokUsername });
       }
@@ -63,7 +66,7 @@ export function sessionRouter(manager: GameSessionManager, adapter: LiveAdapter)
     "/switch-game",
     asyncRoute(async (req, res) => {
       const { gameType, settings } = (req.body ?? {}) as { gameType?: unknown; settings?: Record<string, unknown> };
-      if (!isGameType(gameType)) {
+      if (!isEnabledGame(gameType)) {
         res.status(400).json({ error: "Game tidak dikenal." });
         return;
       }
@@ -81,6 +84,85 @@ export function sessionRouter(manager: GameSessionManager, adapter: LiveAdapter)
         return;
       }
       manager.addLiveTimerSeconds(seconds);
+      res.json(manager.getHostState());
+    }),
+  );
+
+  router.post(
+    "/stream/go-live",
+    asyncRoute(async (_req, res) => {
+      if (!autoLive) throw new Error("Fitur stream tidak aktif.");
+      await autoLive.goLiveNow();
+      res.json(manager.getHostState());
+    }),
+  );
+
+  router.post(
+    "/stream/end",
+    asyncRoute(async (_req, res) => {
+      if (!autoLive) throw new Error("Fitur stream tidak aktif.");
+      await autoLive.endStreamNow();
+      res.json(manager.getHostState());
+    }),
+  );
+
+  router.post("/auto-live/cancel", (_req, res) => {
+    autoLive?.cancel();
+    res.json(manager.getHostState());
+  });
+
+  router.post(
+    "/live-timer",
+    asyncRoute(async (req, res) => {
+      const body = (req.body ?? {}) as { enabled?: unknown; minutes?: unknown };
+      const minutes = numberParam(body.minutes, 0, 0, 600);
+      if (typeof body.enabled !== "boolean" || (body.enabled && minutes < 1)) {
+        res.status(400).json({ error: "Pilih berapa menit waktu live (1–600)." });
+        return;
+      }
+      await manager.setLiveTimerEnabled(body.enabled, minutes);
+      res.json(manager.getHostState());
+    }),
+  );
+
+  router.post("/pin", (req, res) => {
+    const { username, avatarUrl, text, fromHost, durationSeconds } = (req.body ?? {}) as {
+      username?: unknown;
+      avatarUrl?: unknown;
+      text?: unknown;
+      fromHost?: unknown;
+      durationSeconds?: unknown;
+    };
+    if (username === undefined && text === undefined) {
+      manager.setPinnedComment(null);
+      return res.json(manager.getHostState());
+    }
+    const host = fromHost === true;
+    // A host message always carries the TikTok account actually connected, never a name the client sends.
+    const name = host ? (adapter.connectedAccount?.() ?? "") : username;
+    if (typeof name !== "string" || typeof text !== "string" || (!host && !name.trim()) || !text.trim()) {
+      return res.status(400).json({ error: "Komentar yang di-pin tidak valid." });
+    }
+    manager.setPinnedComment(
+      {
+        username: name.trim().slice(0, 40),
+        text: text.trim().slice(0, 200),
+        avatarUrl: typeof avatarUrl === "string" && avatarUrl.startsWith("https://") ? avatarUrl : undefined,
+        fromHost: host,
+      },
+      durationSeconds === undefined ? undefined : numberParam(durationSeconds, 60, 5, 3600),
+    );
+    res.json(manager.getHostState());
+  });
+
+  router.get("/gifts", (_req, res) => {
+    res.json(manager.getGiftLog());
+  });
+
+  router.delete(
+    "/champions",
+    asyncRoute(async (_req, res) => {
+      await manager.clearChampions();
       res.json(manager.getHostState());
     }),
   );

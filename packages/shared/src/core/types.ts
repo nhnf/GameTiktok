@@ -3,6 +3,7 @@
  * Game-specific shapes live in `games/<game>/types.ts`; this file only
  * composes them into the session state every client receives.
  */
+import type { GiftEffects, GiftRules } from "./giftRules.js";
 import type { GameType } from "./gameType.js";
 import type { PuzzleHostState, PuzzlePublicState, ScoringConfig } from "../games/tebakKata/types.js";
 import type {
@@ -37,6 +38,8 @@ export interface LiveSessionTimer {
   endsAt: string | null;
   secondsRemaining: number;
   secondsAddedByGifts: number;
+  /** Host's session cap is reached: gifts no longer add time. */
+  maxReached: boolean;
   isOvertimeGrace: boolean;
   graceEndsAt: string | null;
   graceSecondsRemaining: number;
@@ -61,7 +64,44 @@ export interface SessionSettings {
   mathBattle?: Partial<MathBattleConfig>;
   liveTimer?: LiveTimerSettings;
   giftGoalCoins?: number;
+  /** Per-game gift behaviour; see resolveGiftRules for how missing values fall back. */
+  giftRules?: Partial<Record<GameType, Partial<GiftRules>>>;
+  /** "Hapus semua juara": only sessions ended after this ISO time count as champions. */
+  championsResetAt?: string;
+  /** Overlay look, picked by the host; missing = "brutal". */
+  overlayTheme?: OverlayTheme;
+  /** Restart the stream in Streamlabs Desktop after the host ends a session. */
+  autoLive?: AutoLiveSettings;
 }
+
+export interface AutoLiveSettings {
+  enabled: boolean;
+  /** Minutes after "Akhiri LIVE" before Streamlabs ends the stream. */
+  endDelayMinutes: number;
+  /** Minutes off air before Streamlabs goes live again and a new session starts. */
+  restartDelayMinutes: number;
+}
+
+export const DEFAULT_AUTO_LIVE: AutoLiveSettings = { enabled: false, endDelayMinutes: 2, restartDelayMinutes: 6 };
+
+/** idle → waitEnd → ending → waitStart → starting → idle; failed when Streamlabs did not do it. */
+export type AutoLivePhase = "idle" | "waitEnd" | "ending" | "waitStart" | "starting" | "failed";
+
+export interface AutoLiveState extends AutoLiveSettings {
+  phase: AutoLivePhase;
+  /** When the next step runs (waitEnd, waitStart, or a Go Live retry). */
+  nextAt: string | null;
+  /** Go Live attempt, 1–3. */
+  attempt: number;
+  message: string;
+  /** "vps": this server goes live itself (ffmpeg); otherwise Streamlabs Desktop on the PC. */
+  output: "streamlabs-desktop" | "vps";
+  /** Stream state as last seen ("unknown" when Streamlabs could not be asked). */
+  streaming: "offline" | "starting" | "live" | "ending" | "reconnecting" | "unknown";
+}
+
+export const OVERLAY_THEMES = ["brutal", "cyber"] as const;
+export type OverlayTheme = (typeof OVERLAY_THEMES)[number];
 
 export interface SessionProgress {
   wordsFound: number;
@@ -81,6 +121,8 @@ export interface GiftGoalState {
   targetCoins: number;
   tier: number;
   lastGifter?: string | null;
+  /** Boss Round point multiplier, when the active game uses one (Matematika). */
+  bossMultiplier?: number;
 }
 
 export interface ChampionEntry {
@@ -100,6 +142,13 @@ export interface GameStatePublic {
   puzzle: PuzzlePublicState | null;
   tekaKataPuzzle: TekaKataPuzzlePublicState | null;
   mathQuestion: MathQuestionPublicState | null;
+  /** Gift notification look for the active game (overlay has no host token). */
+  giftEffects?: GiftEffects;
+  /** Points one gift coin gives in the active game (0 = gifts give no points). */
+  giftPointsPerCoin?: number;
+  overlayTheme?: OverlayTheme;
+  /** Comment the host pinned to the overlay. */
+  pinnedComment?: PinnedComment | null;
   battle: BattlePublicState | null;
   mathBattle: MathBattlePublicState | null;
   leaderboard: LeaderboardEntry[];
@@ -107,7 +156,7 @@ export interface GameStatePublic {
   timer: LiveSessionTimer | null;
   giftGoal?: GiftGoalState | null;
   champions?: ChampionEntry[];
-  settings: Pick<SessionSettings, "scoring" | "bossEveryNWords"> & {
+  settings: Pick<SessionSettings, "scoring" | "bossEveryNWords" | "giftRules" | "giftGoalCoins"> & {
     activeGame?: GameType;
     tekaKata?: Partial<TekaKataConfig>;
     matematika?: Partial<MathConfig>;
@@ -118,11 +167,23 @@ export interface GameStatePublic {
   lastSessionSummary: SessionSummary | null;
 }
 
+export interface PinnedComment {
+  username: string;
+  avatarUrl?: string;
+  text: string;
+  /** Written by the host on the dashboard; shown as the live account's own message. */
+  fromHost?: boolean;
+  /** When the pin removes itself (ISO); absent = stays until unpinned. */
+  expiresAt?: string;
+}
+
 export interface EngagementStats {
   totalPlayers: number;
   totalComments: number;
   totalValidGuesses: number;
   totalGifts: number;
+  /** Live TikTok viewers right now (null when not connected to a real LIVE). */
+  viewers?: number | null;
 }
 
 export interface GameStateHost
@@ -135,7 +196,9 @@ export interface GameStateHost
   settings: SessionSettings;
   stats: EngagementStats;
   /** Where comments/gifts come from and whether it is connected (host only). */
-  liveSource: { kind: "mock" | "tiktok"; running: boolean; status: string } | null;
+  /** `account`: the TikTok @username actually connected right now (null when not connected). */
+  liveSource: { kind: "mock" | "tiktok"; running: boolean; status: string; account?: string | null } | null;
+  autoLive?: AutoLiveState | null;
 }
 
 /** Verdict attached to a comment by the game that evaluated it. */

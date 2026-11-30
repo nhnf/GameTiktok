@@ -63,7 +63,7 @@ export function MathQuestionPanel({ question }: MathQuestionPanelProps) {
         <div className="flex flex-col items-center justify-center rounded-nb-sm border-2 border-ink bg-white p-4 text-center shadow-nb-sm">
           <span className="text-xs font-bold uppercase tracking-wider text-muted">Soal Saat Ini:</span>
           <div className="font-display text-4xl font-black tracking-wide text-ink my-1">
-            {question.expression} = ?
+            {question.isBlank ? question.expression : `${question.expression} = ?`}
           </div>
           <div className="mt-1 rounded-nb-sm border-2 border-ink bg-yellow px-3 py-1 text-xs font-bold text-ink">
             Kunci Jawaban Host: <span className="font-mono text-base font-black">{question.answer}</span>

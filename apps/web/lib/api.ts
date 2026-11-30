@@ -1,4 +1,4 @@
-import type { ChampionEntry, GameStateHost, GameStatePublic, GameType, SessionSettings, SessionSummary } from "@tebak-kata/shared";
+import type { ChampionEntry, GameStateHost, GameStatePublic, GameType, SessionGiftRewardView, SessionSettings, SessionSummary } from "@tebak-kata/shared";
 import { API_BASE } from "./config";
 
 export class ApiError extends Error {
@@ -91,10 +91,27 @@ export const api = {
     request<GameStateHost>("/api/session/switch-game", { method: "POST", token, body: { gameType } }),
   addLiveTime: (token: string, seconds: number) =>
     request<GameStateHost>("/api/session/add-time", { method: "POST", token, body: { seconds } }),
+  /** `minutes` = time left when switching the countdown back on. */
+  setLiveTimerEnabled: (token: string, enabled: boolean, minutes?: number) =>
+    request<GameStateHost>("/api/session/live-timer", { method: "POST", token, body: { enabled, minutes } }),
+  goLiveStream: (token: string) => request<GameStateHost>("/api/session/stream/go-live", { method: "POST", token }),
+  endStream: (token: string) => request<GameStateHost>("/api/session/stream/end", { method: "POST", token }),
+  cancelAutoLive: (token: string) => request<GameStateHost>("/api/session/auto-live/cancel", { method: "POST", token }),
   setLiveTimerRate: (token: string, secondsPerCoin: number) =>
     request<GameStateHost>("/api/session/timer-rate", { method: "POST", token, body: { secondsPerCoin } }),
   setGiftGoalTarget: (token: string, targetCoins: number) =>
     request<GameStateHost>("/api/session/gift-goal", { method: "POST", token, body: { targetCoins } }),
+  /** Empty body removes the pin. */
+  pinComment: (
+    token: string,
+    body:
+      | { username: string; avatarUrl?: string; text: string }
+      | { text: string; fromHost: true; durationSeconds: number }
+      | Record<string, never>,
+  ) =>
+    request<GameStateHost>("/api/session/pin", { method: "POST", token, body }),
+  giftLog: (token: string) => request<SessionGiftRewardView[]>("/api/session/gifts", { token }),
+  clearChampions: (token: string) => request<GameStateHost>("/api/session/champions", { method: "DELETE", token }),
   deleteChampion: (token: string, userId: string) =>
     request<GameStateHost>(`/api/session/champions/${encodeURIComponent(userId)}`, { method: "DELETE", token }),
   exportChampionsData: (token: string) =>
@@ -113,6 +130,7 @@ export const api = {
 
   mockComment: (token: string, body: { username: string; rawComment: string; platformUserId?: string }) =>
     request<{ ok: boolean }>("/api/mock/comment", { method: "POST", token, body }),
+  mockFollow: (token: string, body: { username: string }) => request<{ ok: boolean }>("/api/mock/follow", { method: "POST", token, body }),
   mockGift: (token: string, body: { username: string; giftId: string; giftName?: string; count?: number; diamondCount?: number }) =>
     request<{ ok: boolean }>("/api/mock/gift", { method: "POST", token, body }),
 };

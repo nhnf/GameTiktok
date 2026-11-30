@@ -27,7 +27,7 @@ export function GuessTicker({
     .slice(0, maxItems);
 
   return (
-    <div className="w-full overflow-hidden rounded-nb border-5 border-ink bg-white shadow-nb-lg">
+    <div data-chat-anchor className="w-full overflow-hidden rounded-nb border-5 border-ink bg-white shadow-nb-lg">
       <div className="flex items-center justify-between bg-ink px-4 py-2.5">
         <span className="font-display text-[28px] uppercase leading-none text-yellow">
           💬 Tebakan Chat

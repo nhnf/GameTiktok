@@ -6,6 +6,8 @@ import {
   type TikTokLiveConstructorConnectionOptions,
   type WebcastChatMessage,
   type WebcastGiftMessage,
+  type WebcastRoomUserSeqMessage,
+  type WebcastSocialMessage,
 } from "tiktok-live-connector";
 import type { GameSessionManager } from "../session/sessionManager.js";
 import { GiftComboTracker } from "@tebak-kata/shared";
@@ -87,6 +89,10 @@ export class TikTokLiveAdapter implements LiveAdapter {
 
   isRunning(): boolean {
     return this.running;
+  }
+
+  connectedAccount(): string | null {
+    return this.connected ? this.username : null;
   }
 
   describe(): string {
@@ -174,6 +180,19 @@ export class TikTokLiveAdapter implements LiveAdapter {
       this.manager
         .applyGift(gift)
         .catch((err: unknown) => console.error("[tiktokLiveAdapter] failed to apply gift:", err));
+    });
+
+    connection.on(WebcastEvent.FOLLOW, (data: WebcastSocialMessage) => {
+      const identity = toPlayerIdentity(data.user);
+      if (!identity) return;
+      console.log(`[tiktokLiveAdapter] follow @${identity.username}`);
+      this.manager.handleFollow(identity).catch((err: unknown) => console.error("[tiktokLiveAdapter] failed to handle follow:", err));
+    });
+
+    connection.on(WebcastEvent.ROOM_USER, (data: WebcastRoomUserSeqMessage) => {
+      // v3 proto: `total` = viewers now (string); `totalUser` is the cumulative count. The README's `viewerCount` is v1.
+      const count = Number(data.total);
+      if (Number.isFinite(count)) this.manager.setViewerCount(count);
     });
 
     connection.on(WebcastEvent.STREAM_END, ({ action }) => {

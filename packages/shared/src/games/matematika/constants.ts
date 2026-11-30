@@ -5,6 +5,7 @@ export const DEFAULT_MATH_CONFIG: MathConfig = {
   minNumber: 1,
   maxNumber: 99,
   operationMode: "mixed",
+  questionStyle: "normal",
   allowNegative: false,
   autoNext: true,
   minPoints: 10,
@@ -27,3 +28,5 @@ export const MATH_OPERATION_MODES = [
   "mul_div",
   "mixed",
 ] as const;
+
+export const MATH_QUESTION_STYLES = ["normal", "blank", "mixed"] as const;

@@ -19,7 +19,12 @@ export class LiveTimer {
   private pausedRemainingMs: number | null = null;
   private graceEndsAt: Date | null = null;
   private secondsAddedByGifts = 0;
+  /** Cap on initial + gift seconds (0 = none) and the gift seconds counted against it. */
+  private maxTotalSeconds = 0;
+  private giftSeconds = 0;
   private ticker: NodeJS.Timeout | null = null;
+  /** Host switched the countdown off mid-session: frozen and hidden until switched back on. */
+  private off = false;
 
   constructor(private readonly callbacks: LiveTimerCallbacks) {}
 
@@ -28,7 +33,31 @@ export class LiveTimer {
   }
 
   get enabled(): boolean {
-    return this.running;
+    return this.running && !this.off;
+  }
+
+  get isOff(): boolean {
+    return this.running && this.off;
+  }
+
+  /** Freezes the remaining time (overtime counts as 0 left); gifts add nothing while off. */
+  turnOff(): void {
+    if (!this.enabled) return;
+    if (this.isOvertime) {
+      this.graceEndsAt = null;
+      this.pausedRemainingMs = 0;
+    } else if (this.pausedRemainingMs === null) {
+      this.pausedRemainingMs = Math.max(0, (this.endsAt?.getTime() ?? Date.now()) - Date.now());
+    }
+    this.off = true;
+  }
+
+  /** Back on with the host's chosen time left; stays frozen while the session itself is paused. */
+  turnOn(seconds: number, sessionPaused: boolean): void {
+    if (!this.isOff) return;
+    this.off = false;
+    this.pausedRemainingMs = Math.max(0, seconds) * 1000;
+    if (!sessionPaused) this.resume();
   }
 
   get secondsPerCoin(): number {
@@ -37,6 +66,27 @@ export class LiveTimer {
 
   setSecondsPerCoin(seconds: number): void {
     this.settings.secondsPerCoin = Math.max(0, Math.round(seconds));
+  }
+
+  setMaxMinutes(minutes: number): void {
+    this.maxTotalSeconds = Math.max(0, Math.round(minutes * 60));
+  }
+
+  /** Gift seconds still allowed before the host's session cap. */
+  private giftAllowance(): number {
+    if (!this.maxTotalSeconds) return Infinity;
+    return Math.max(0, this.maxTotalSeconds - this.settings.initialMinutes * 60 - this.giftSeconds);
+  }
+
+  get maxReached(): boolean {
+    return this.running && this.giftAllowance() === 0;
+  }
+
+  /** Gift time, cut to the session cap. Returns the seconds actually added and whether it rescued overtime. */
+  addGiftSeconds(seconds: number): { added: number; rescued: boolean } {
+    const added = Math.max(0, Math.min(seconds, this.giftAllowance()));
+    this.giftSeconds += added;
+    return { added, rescued: this.addSeconds(added) };
   }
 
   start(settings: LiveTimerSettings | undefined): void {
@@ -56,20 +106,22 @@ export class LiveTimer {
     if (this.ticker) clearInterval(this.ticker);
     this.ticker = null;
     this.running = false;
+    this.off = false;
     this.endsAt = null;
     this.pausedRemainingMs = null;
     this.graceEndsAt = null;
     this.secondsAddedByGifts = 0;
+    this.giftSeconds = 0;
   }
 
   /** Host paused the session: freeze the remaining time. */
   pause(): void {
-    if (!this.running || this.isOvertime || !this.endsAt) return;
+    if (!this.enabled || this.isOvertime || !this.endsAt) return;
     this.pausedRemainingMs = Math.max(0, this.endsAt.getTime() - Date.now());
   }
 
   resume(): void {
-    if (!this.running || this.pausedRemainingMs === null) return;
+    if (!this.enabled || this.pausedRemainingMs === null) return;
     this.endsAt = new Date(Date.now() + this.pausedRemainingMs);
     this.pausedRemainingMs = null;
   }
@@ -79,7 +131,7 @@ export class LiveTimer {
    * from overtime — the caller must then resume the session.
    */
   addSeconds(seconds: number): boolean {
-    if (!this.running || seconds <= 0) return false;
+    if (!this.enabled || seconds <= 0) return false;
     this.secondsAddedByGifts += seconds;
     if (this.isOvertime) {
       this.graceEndsAt = null;
@@ -113,6 +165,11 @@ export class LiveTimer {
     if (this.pausedRemainingMs !== null || !this.endsAt) return;
     if (now >= this.endsAt.getTime()) {
       this.endsAt = null;
+      // Gifts can't add time any more, so waiting for one would only stall the end.
+      if (this.maxReached) {
+        this.callbacks.onExpired();
+        return;
+      }
       this.graceEndsAt = new Date(now + LIVE_TIMER_GRACE_SECONDS * 1000);
       this.callbacks.onOvertime(this.graceEndsAt);
     }
@@ -130,6 +187,7 @@ export class LiveTimer {
       endsAt: this.pausedRemainingMs === null && this.endsAt ? this.endsAt.toISOString() : null,
       secondsRemaining: Math.max(0, Math.ceil(remainingMs / 1000)),
       secondsAddedByGifts: this.secondsAddedByGifts,
+      maxReached: this.maxReached,
       isOvertimeGrace: this.isOvertime,
       graceEndsAt: this.graceEndsAt ? this.graceEndsAt.toISOString() : null,
       graceSecondsRemaining: this.graceEndsAt ? Math.max(0, Math.ceil((this.graceEndsAt.getTime() - now) / 1000)) : 0,

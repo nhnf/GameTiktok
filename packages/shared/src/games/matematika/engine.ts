@@ -10,7 +10,9 @@ import type {
  */
 export function normalizeMathAnswer(raw: string): number | null {
   if (typeof raw !== "string") return null;
-  const cleaned = raw.trim().replace(/^[−–]\s*/, "-").replace(/^-\s+/, "-");
+  let cleaned = raw.trim().replace(/^[−–]\s*/, "-").replace(/^-\s+/, "-").replace(/^\+\s*/, "");
+  // Thousand separators as typed in Indonesia ("1.728") or English ("1,728").
+  if (/^-?\d{1,3}([.,]\d{3})+$/.test(cleaned)) cleaned = cleaned.replace(/[.,]/g, "");
   if (!/^-?\d+$/.test(cleaned)) return null;
   const parsed = parseInt(cleaned, 10);
   return Number.isSafeInteger(parsed) ? parsed : null;
@@ -129,11 +131,13 @@ export interface GeneratedMathQuestion {
   number2: number;
   number3: number;
   operator1: MathOperator;
-  operator2: MathOperator;
+  operator2: MathOperator | "=";
   expression: string;
   answer: number;
   isBoss?: boolean;
   pointMultiplier?: number;
+  /** Fill-in question: number1 op number2 = number3 with one operand hidden; operator2 is "=". */
+  isBlank?: boolean;
 }
 
 function pickRandomOperator(
@@ -160,89 +164,67 @@ function getRandomInt(min: number, max: number, random: () => number): number {
 }
 
 /**
- * Generates an advanced Boss Round question with 4 terms / heavy arithmetic.
+ * Boss Round: the hardest (largest answer) of several regular questions, so it stays
+ * within the host's operation mode and number range while still being a step up.
  */
 export function generateBossMathQuestion(
   config: MathConfig,
   random: () => number = Math.random,
+  previousExpression: string | null = null,
 ): GeneratedMathQuestion {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const pattern = Math.floor(random() * 3);
-    if (pattern === 0) {
-      // (A * B) + C - D (4 terms)
-      const a = getRandomInt(4, 15, random);
-      const b = getRandomInt(3, 9, random);
-      const c = getRandomInt(20, 99, random);
-      const d = getRandomInt(10, 50, random);
-      const ans = a * b + c - d;
-      if (ans > 0 && ans < 1000) {
-        return {
-          number1: a,
-          number2: b,
-          number3: c,
-          operator1: "*",
-          operator2: "+",
-          expression: `${a} × ${b} + ${c} - ${d}`,
-          answer: ans,
-          isBoss: true,
-          pointMultiplier: 3,
-        };
-      }
-    } else if (pattern === 1) {
-      // A + B - (C * D) (4 terms)
-      const c = getRandomInt(3, 9, random);
-      const d = getRandomInt(3, 9, random);
-      const mult = c * d;
-      const a = getRandomInt(mult + 20, mult + 120, random);
-      const b = getRandomInt(15, 80, random);
-      const ans = a + b - mult;
-      if (ans > 0 && ans < 1000) {
-        return {
-          number1: a,
-          number2: b,
-          number3: c,
-          operator1: "+",
-          operator2: "-",
-          expression: `${a} + ${b} - ${c} × ${d}`,
-          answer: ans,
-          isBoss: true,
-          pointMultiplier: 3,
-        };
-      }
-    } else {
-      // 3 large numbers: A + B - C (e.g. 125 + 75 - 40 = 160)
-      const a = getRandomInt(60, 250, random);
-      const b = getRandomInt(40, 200, random);
-      const c = getRandomInt(30, Math.min(a + b - 10, 180), random);
-      const ans = a + b - c;
-      if (ans > 0) {
-        return {
-          number1: a,
-          number2: b,
-          number3: c,
-          operator1: "+",
-          operator2: "-",
-          expression: `${a} + ${b} - ${c}`,
-          answer: ans,
-          isBoss: true,
-          pointMultiplier: 3,
-        };
-      }
-    }
+  let best = generateNormalMathQuestion(config, previousExpression, random, 200);
+  for (let i = 0; i < 11; i++) {
+    const candidate = generateNormalMathQuestion(config, previousExpression, random, 200);
+    if (candidate.answer > best.answer) best = candidate;
   }
+  return { ...best, isBoss: true, pointMultiplier: 3 };
+}
 
-  // Fallback
-  return {
-    number1: 125,
-    number2: 75,
-    number3: 40,
-    operator1: "+",
-    operator2: "-",
-    expression: "125 + 75 - 40",
-    answer: 160,
-    isBoss: true,
-    pointMultiplier: 3,
-  };
+/** Fill-in question like "12 + ? = 30": one operator, the answer is the hidden operand. */
+export function generateBlankMathQuestion(
+  config: MathConfig,
+  random: () => number = Math.random,
+  previousExpression: string | null = null,
+): GeneratedMathQuestion {
+  const minNumber = Math.max(0, Math.min(config.minNumber, config.maxNumber));
+  const maxNumber = Math.max(1, config.minNumber, config.maxNumber);
+  // × and ÷ operands stay small and never 0 (0 × ? has no single answer).
+  const smallMax = Math.min(maxNumber, 12);
+  const smallMin = Math.min(Math.max(1, minNumber), smallMax);
+
+  let question: GeneratedMathQuestion | null = null;
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const op = pickRandomOperator(config.operationMode, random);
+    let a: number;
+    let b: number;
+    let result: number;
+    if (op === "*" || op === "/") {
+      b = getRandomInt(Math.max(op === "/" ? 2 : 1, smallMin), Math.max(2, smallMax), random);
+      const other = getRandomInt(smallMin, Math.max(smallMin, smallMax), random);
+      a = op === "*" ? other : other * b;
+      result = op === "*" ? a * b : other;
+    } else {
+      a = getRandomInt(minNumber, maxNumber, random);
+      b = getRandomInt(minNumber, maxNumber, random);
+      if (op === "-" && !config.allowNegative && a < b) [a, b] = [b, a];
+      result = op === "+" ? a + b : a - b;
+    }
+    const hideFirst = random() < 0.5;
+    const sym = formatOperatorSymbol(op);
+    const expression = `${hideFirst ? "?" : a} ${sym} ${hideFirst ? b : "?"} = ${result}`;
+    question = {
+      number1: a,
+      number2: b,
+      number3: result,
+      operator1: op,
+      operator2: "=",
+      expression,
+      answer: hideFirst ? a : b,
+      isBlank: true,
+    };
+    if (expression !== previousExpression) break;
+  }
+  return question!;
 }
 
 /**
@@ -257,10 +239,21 @@ export function generateMathQuestion(
     isBoss?: boolean;
   },
 ): GeneratedMathQuestion {
-  const { previousExpression, random = Math.random, maxAttempts = 200, isBoss } = options ?? {};
-  if (isBoss) {
-    return generateBossMathQuestion(config, random);
+  const { previousExpression = null, random = Math.random, maxAttempts = 200, isBoss } = options ?? {};
+  if (isBoss) return generateBossMathQuestion(config, random, previousExpression);
+  const style = config.questionStyle ?? "normal";
+  if (style === "blank" || (style === "mixed" && random() < 0.5)) {
+    return generateBlankMathQuestion(config, random, previousExpression);
   }
+  return generateNormalMathQuestion(config, previousExpression, random, maxAttempts);
+}
+
+function generateNormalMathQuestion(
+  config: MathConfig,
+  previousExpression: string | null,
+  random: () => number,
+  maxAttempts: number,
+): GeneratedMathQuestion {
   const { operationMode, allowNegative } = config;
   // Tolerate a swapped/invalid range coming from host input.
   const minNumber = Math.max(0, Math.min(config.minNumber, config.maxNumber));
@@ -378,5 +371,6 @@ export function sanitizeMathConfig(config: MathConfig): MathConfig {
     firstPlacePoints: clampInt(config.firstPlacePoints, 1, 1000, 100),
     rankPoints,
     rank10PlusPoints: clampInt(config.rank10PlusPoints ?? config.minPoints, 0, 1000, 10),
+    questionStyle: config.questionStyle === "blank" || config.questionStyle === "mixed" ? config.questionStyle : "normal",
   };
 }

@@ -4,6 +4,7 @@ import {
   calculateMathPoints,
   calculateStreakBonus,
   formatOperatorSymbol,
+  generateBlankMathQuestion,
   generateBossMathQuestion,
   generateMathQuestion,
   normalizeMathAnswer,
@@ -19,6 +20,15 @@ describe("Math Engine - normalizeMathAnswer", () => {
     expect(normalizeMathAnswer("−7")).toBe(-7);
     expect(normalizeMathAnswer("- 7")).toBe(-7);
     expect(normalizeMathAnswer("–15")).toBe(-15);
+    expect(normalizeMathAnswer("+79")).toBe(79);
+  });
+
+  it("accepts thousand separators with dot or comma", () => {
+    expect(normalizeMathAnswer("1.728")).toBe(1728);
+    expect(normalizeMathAnswer("1,728")).toBe(1728);
+    expect(normalizeMathAnswer("-1.000")).toBe(-1000);
+    expect(normalizeMathAnswer("1.5")).toBeNull();
+    expect(normalizeMathAnswer("17.28")).toBeNull();
   });
 
   it("returns null for non-numeric or mixed text", () => {
@@ -170,6 +180,42 @@ describe("Math Engine - generateMathQuestion", () => {
       expect(Number.isInteger(q.answer)).toBe(true);
       expect(q.expression.length).toBeGreaterThan(0);
     }
+  });
+
+  it("keeps Boss Round inside the host's operation mode and range", () => {
+    const config = { ...DEFAULT_MATH_CONFIG, operationMode: "addition" as const, minNumber: 1, maxNumber: 10 };
+    for (let i = 0; i < 50; i++) {
+      const q = generateBossMathQuestion(config);
+      expect(q.operator1).toBe("+");
+      expect(q.operator2).toBe("+");
+      for (const n of [q.number1, q.number2, q.number3]) expect(n).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it("generates solvable fill-in questions with a single answer", () => {
+    for (const operationMode of ["addition", "subtraction", "multiplication", "division", "mixed"] as const) {
+      for (let i = 0; i < 200; i++) {
+        const q = generateBlankMathQuestion({ ...DEFAULT_MATH_CONFIG, operationMode, minNumber: 0 });
+        expect(q.isBlank).toBe(true);
+        expect(q.expression.split("?").length).toBe(2);
+        const op = q.operator1;
+        if (op === "*" || op === "/") expect(Math.min(q.number1, q.number2)).toBeGreaterThan(0);
+        const calc = op === "+" ? q.number1 + q.number2 : op === "-" ? q.number1 - q.number2 : op === "*" ? q.number1 * q.number2 : q.number1 / q.number2;
+        expect(calc).toBe(q.number3);
+        expect(q.number3).toBeGreaterThanOrEqual(0);
+        expect([q.number1, q.number2]).toContain(q.answer);
+        expect(q.expression.replace("?", String(q.answer))).toBe(`${q.number1} ${formatOperatorSymbol(op as "+")} ${q.number2} = ${q.number3}`);
+      }
+    }
+  });
+
+  it("question style picks blank, normal or both", () => {
+    const blank = generateMathQuestion({ ...DEFAULT_MATH_CONFIG, questionStyle: "blank" });
+    expect(blank.isBlank).toBe(true);
+    const normal = generateMathQuestion({ ...DEFAULT_MATH_CONFIG, questionStyle: "normal" });
+    expect(normal.isBlank).toBeUndefined();
+    const kinds = new Set(Array.from({ length: 40 }, () => Boolean(generateMathQuestion({ ...DEFAULT_MATH_CONFIG, questionStyle: "mixed" }).isBlank)));
+    expect(kinds.size).toBe(2);
   });
 
   it("calculates streak bonus at milestones (3x, 5x, 10x)", () => {

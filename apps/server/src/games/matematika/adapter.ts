@@ -1,37 +1,18 @@
 import { nanoid } from "nanoid";
 import {
-  DEFAULT_MATH_CONFIG,
-  MATH_AUTO_ADVANCE_MS,
   calculateMathPoints,
   calculateStreakBonus,
-  generateMathQuestion,
   normalizeMathAnswer,
-  sanitizeMathConfig,
   type ChatVerdict,
-  type GeneratedMathQuestion,
   type IncomingComment,
   type IncomingGift,
-  type MathConfig,
-  type MathCorrectAnswer,
   type MathQuestionHostState,
   type MathQuestionPublicState,
-  type MathQuestionStatus,
   type SessionSettings,
 } from "@tebak-kata/shared";
-import type { Broadcaster } from "../../core/realtime/broadcaster.js";
-import type { GameAdapter, GameAdapterContext } from "../../core/session/gameAdapter.js";
+import type { GameAdapter } from "../../core/session/gameAdapter.js";
 import { mathStore } from "./persistence.js";
-
-interface ActiveQuestion extends GeneratedMathQuestion {
-  dbId: string;
-  durationSeconds: number;
-  status: MathQuestionStatus;
-  startedAt: Date | null;
-  endsAt: Date | null;
-  correctAnswers: MathCorrectAnswer[];
-  scoredPlayerIds: Set<string>;
-}
-import { MathQuestionFlow } from "./questionFlow.js";
+import { MathQuestionFlow, type ActiveQuestion } from "./questionFlow.js";
 
 /** Matematika LIVE (PRD_MATEMATIKA_LIVE.md): timed arithmetic, points by answer speed rank. */
 export class MatematikaAdapter extends MathQuestionFlow implements GameAdapter {
@@ -57,20 +38,17 @@ export class MatematikaAdapter extends MathQuestionFlow implements GameAdapter {
     if (q?.status === "ACTIVE" && q.endsAt) this.pausedRemainingMs = Math.max(1000, q.endsAt.getTime() - Date.now());
   }
 
+  /** After a pause the old question is dropped (its answer may have been discussed) and a fresh one starts. */
   async resume(): Promise<void> {
+    // A gift-paid Boss nobody got to answer is re-run after the pause, but only once: with 1 coin = a few
+    // seconds, overtime → gift → resume can repeat every few seconds and must not loop the Boss forever.
     const q = this.question;
-    if (q?.status === "ACTIVE" && this.pausedRemainingMs !== null) {
-      q.endsAt = new Date(Date.now() + this.pausedRemainingMs);
-      this.pausedRemainingMs = null;
-      this.scheduleTimeUp(q.endsAt.getTime() - Date.now());
-      this.ctx.broadcastFullState();
-      return;
+    if (q?.status === "ACTIVE" && q.isBoss && q.correctAnswers.length === 0 && !this.bossCarried) {
+      this.nextIsBoss = true;
+      this.bossCarried = true;
     }
-    this.pausedRemainingMs = null;
-    if (!q || (q.status !== "READY" && this.config.autoNext)) {
-      await this.generateQuestion();
-      await this.startQuestion();
-    }
+    await this.generateQuestion();
+    await this.startQuestion();
   }
 
   async stop(): Promise<void> {
@@ -211,6 +189,7 @@ export class MatematikaAdapter extends MathQuestionFlow implements GameAdapter {
       revealedAnswer: finished ? q.answer : null,
       isBoss: q.isBoss ?? false,
       pointMultiplier: q.pointMultiplier ?? 1,
+      isBlank: q.isBlank ?? false,
     };
   }
 

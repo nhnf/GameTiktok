@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DEFAULT_GIFT_GOAL_COINS, DEFAULT_LIVE_TIMER, GAME_INFO, type GameStateHost } from "@tebak-kata/shared";
+import { DEFAULT_LIVE_TIMER, GAME_INFO, resolveGiftRules, type GameStateHost } from "@tebak-kata/shared";
 import { api, type AppConfig } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { coinRuleLabel } from "@/lib/useLiveCountdown";
@@ -27,12 +27,13 @@ export function SessionStartCard({ token, hostState, config, configFailed }: Ses
   const [tiktokUsername, setTiktokUsername] = useState("");
   const [timerEnabled, setTimerEnabled] = useState(timerSettings.enabled);
   const [minutes, setMinutes] = useState(timerSettings.initialMinutes ?? DEFAULT_LIVE_TIMER.initialMinutes);
-  const [secondsPerCoin, setSecondsPerCoin] = useState(timerSettings.secondsPerCoin ?? DEFAULT_LIVE_TIMER.secondsPerCoin);
-  const [giftGoalCoins, setGiftGoalCoins] = useState(hostState?.settings.giftGoalCoins ?? DEFAULT_GIFT_GOAL_COINS);
+  const game = hostState?.activeGame ?? "TEBAK_KATA";
+  const rules = resolveGiftRules(hostState?.settings ?? {}, game);
+  const [secondsPerCoin, setSecondsPerCoin] = useState(rules.secondsPerCoin);
+  const [giftGoalCoins, setGiftGoalCoins] = useState(rules.bossGoalCoins);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
-  const game = hostState?.activeGame ?? "TEBAK_KATA";
 
   useEffect(() => {
     if (config?.tiktokUsername) setTiktokUsername((current) => current || config.tiktokUsername || "");
@@ -41,11 +42,9 @@ export function SessionStartCard({ token, hostState, config, configFailed }: Ses
   useEffect(() => {
     setTimerEnabled(timerSettings.enabled);
     setMinutes(timerSettings.initialMinutes ?? DEFAULT_LIVE_TIMER.initialMinutes);
-    setSecondsPerCoin(timerSettings.secondsPerCoin ?? DEFAULT_LIVE_TIMER.secondsPerCoin);
-    if (hostState?.settings.giftGoalCoins) {
-      setGiftGoalCoins(hostState.settings.giftGoalCoins);
-    }
-  }, [timerSettings.enabled, timerSettings.initialMinutes, timerSettings.secondsPerCoin, hostState?.settings.giftGoalCoins]);
+    setSecondsPerCoin(rules.secondsPerCoin);
+    setGiftGoalCoins(rules.bossGoalCoins);
+  }, [timerSettings.enabled, timerSettings.initialMinutes, rules.secondsPerCoin, rules.bossGoalCoins]);
 
   const start = async () => {
     setBusy(true);

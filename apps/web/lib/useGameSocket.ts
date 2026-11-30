@@ -20,6 +20,8 @@ interface GameSocketResult {
   hostState: GameStateHost | null;
   lastEvent: (ServerEvent & { seq: number }) | null;
   chatLog: ChatMessageView[];
+  /** Host only: every comment as typed (chatLog only has the ones the game judged). */
+  commentLog: LiveComment[];
   /** Latest battle frame, throttled for DOM/HUD use (≤ 4 updates/sec). */
   battleFrame: BattleSnapshot | null;
   /**
@@ -35,6 +37,9 @@ interface GameSocketResult {
 }
 
 const CHAT_LOG_LIMIT = 40;
+const COMMENT_LOG_LIMIT = 200;
+
+export type LiveComment = Extract<ServerEvent, { type: "LIVE_COMMENT" }>["payload"];
 const RECONNECT_DELAY_MS = 2000;
 const BATTLE_LOG_LIMIT = 40;
 const BATTLE_STATE_THROTTLE_MS = 250;
@@ -52,6 +57,7 @@ export function useGameSocket(role: "overlay" | "host", token?: string | null): 
   const [hostState, setHostState] = useState<GameStateHost | null>(null);
   const [lastEvent, setLastEvent] = useState<(ServerEvent & { seq: number }) | null>(null);
   const [chatLog, setChatLog] = useState<ChatMessageView[]>([]);
+  const [commentLog, setCommentLog] = useState<LiveComment[]>([]);
   const [battleFrame, setBattleFrame] = useState<BattleSnapshot | null>(null);
   const [battleGiftLog, setBattleGiftLog] = useState<BattleGiftLogView[]>([]);
   const seqRef = useRef(0);
@@ -106,11 +112,15 @@ export function useGameSocket(role: "overlay" | "host", token?: string | null): 
       if (role === "overlay") setPublicState((prev) => applyPublicEvent(prev, event));
       else setHostState((prev) => applyHostEvent(prev, event));
       if (event.type === "CHAT_MESSAGE") setChatLog((prev) => [event.payload, ...prev].slice(0, CHAT_LOG_LIMIT));
+      if (event.type === "LIVE_COMMENT") setCommentLog((prev) => [event.payload, ...prev].slice(0, COMMENT_LOG_LIMIT));
       if (event.type === "SESSION_STATE" || event.type === "SESSION_STATE_HOST") {
         // A new LIVE session starts with an empty chat.
         const sessionId = event.payload.sessionId;
         if (sessionId && sessionId !== sessionRef.current) {
-          if (sessionRef.current !== null) setChatLog([]);
+          if (sessionRef.current !== null) {
+            setChatLog([]);
+            setCommentLog([]);
+          }
           sessionRef.current = sessionId;
         }
       }
@@ -150,5 +160,5 @@ export function useGameSocket(role: "overlay" | "host", token?: string | null): 
     };
   }, [role, token]);
 
-  return { status, publicState, hostState, lastEvent, chatLog, battleFrame, subscribeBattle, subscribeEvents, battleGiftLog };
+  return { status, publicState, hostState, lastEvent, chatLog, commentLog, battleFrame, subscribeBattle, subscribeEvents, battleGiftLog };
 }

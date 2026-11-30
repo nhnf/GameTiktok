@@ -20,4 +20,6 @@ export interface LiveAdapter {
   configure?(options: Record<string, unknown>): void;
   /** Short human-readable connection status for the host dashboard. */
   describe?(): string;
+  /** The TikTok account actually connected right now (null while not connected). */
+  connectedAccount?(): string | null;
 }

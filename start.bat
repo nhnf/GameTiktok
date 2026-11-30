@@ -18,7 +18,7 @@ if %errorlevel% neq 0 (
 
 :: 2. Start Backend Server in a new window
 echo [2/3] Menjalankan Server Backend (Port 4000)...
-start "Tebak Kata - Backend Server (Port 4000)" cmd /k "cd /d %~dp0 && npm run dev -w apps/server"
+start "Tebak Kata - Backend Server (Port 4000)" cmd /k "cd /d %~dp0 && npm run live -w apps/server"
 
 :: 3. Start Next.js Frontend in a new window
 echo [3/3] Menjalankan Frontend Web (Port 3000)...

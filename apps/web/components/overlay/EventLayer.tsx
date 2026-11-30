@@ -28,6 +28,7 @@ export function EventLayer({ event, subscribe, state, game, soundEnabled = true,
   const queue = useRef<ShownBanner[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const showing = useRef(false);
+  const delayed = useRef(new Set<ReturnType<typeof setTimeout>>());
   // Latest props for the event handler (it outlives renders).
   const latest = useRef({ game, state, soundEnabled });
   latest.current = { game, state, soundEnabled };
@@ -58,6 +59,8 @@ export function EventLayer({ event, subscribe, state, game, soundEnabled = true,
       // A new game/session must not inherit leftover banners.
       queue.current = [];
       clearTimeout(timer.current);
+      delayed.current.forEach(clearTimeout);
+      delayed.current.clear();
       showing.current = false;
       setBanner(null);
       return;
@@ -65,15 +68,29 @@ export function EventLayer({ event, subscribe, state, game, soundEnabled = true,
     const spec = g.toBanner?.(e, s);
     if (!spec) return;
     const next = { ...spec, id: e.seq };
-    if (spec.queue && showing.current) {
-      queue.current.push(next);
-      return;
-    }
-    queue.current = [];
-    show(next);
+    const enqueue = () => {
+      if (spec.queue && showing.current) {
+        queue.current.push(next);
+        return;
+      }
+      queue.current = [];
+      show(next);
+    };
+    if (!spec.delayMs) return enqueue();
+    const t = setTimeout(() => {
+      delayed.current.delete(t);
+      enqueue();
+    }, spec.delayMs);
+    delayed.current.add(t);
   };
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      delayed.current.forEach(clearTimeout);
+    },
+    [],
+  );
 
   // Lossless stream: every event, even several in one burst.
   useEffect(() => {
@@ -92,7 +109,7 @@ export function EventLayer({ event, subscribe, state, game, soundEnabled = true,
   const motion = !reducedMotion;
 
   return (
-    <div className={`pointer-events-none absolute inset-0 z-40 ${banner.dim ? "bg-ink/70" : ""}`}>
+    <div className={`cy-banners pointer-events-none absolute inset-0 z-40 ${banner.dim ? "bg-ink/70" : ""}`}>
       {motion && banner.confetti && <Confetti key={banner.id} seed={banner.id} />}
       {banner.placement === "free" ? (
         <div key={banner.id}>{banner.render(motion)}</div>

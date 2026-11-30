@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useRef, useState } from "react";
 import type { GiftGoalState, LiveSessionTimer, MathQuestionPublicState } from "@tebak-kata/shared";
 import { useSecondsUntil } from "@/lib/useLiveCountdown";
 import { GiftGoalBar } from "@/components/overlay/widgets/GiftGoalBar";
@@ -20,6 +21,7 @@ export function MatematikaStage({ question, options, timer, status, giftGoal }: 
   const isTimeUp = question.status === "TIME_UP" || question.status === "COMPLETED";
   const isUrgent = question.status === "ACTIVE" && secondsRemaining <= 3 && secondsRemaining > 0;
   const isBoss = Boolean(question.isBoss);
+  const multiplier = question.pointMultiplier ?? 3;
 
   return (
     <div className="flex w-full flex-col items-center gap-3.5">
@@ -32,7 +34,7 @@ export function MatematikaStage({ question, options, timer, status, giftGoal }: 
           }`}
         >
           <span className="font-display text-[26px] font-black uppercase">
-            {isBoss ? "👑 BOSS ROUND (3X POIN)" : "🔢 HITUNG CEPAT"}
+            {isBoss ? `👑 BOSS ROUND (${multiplier}X POIN)` : "🔢 HITUNG CEPAT"}
           </span>
         </div>
 
@@ -83,43 +85,70 @@ export function MatematikaStage({ question, options, timer, status, giftGoal }: 
 
       {/* Main Math Expression Card */}
       <div
-        className={`relative flex w-full flex-col items-center justify-center rounded-nb border-6 border-ink ${
+        className={`cy-frame relative flex w-full flex-col items-center justify-center rounded-nb border-6 border-ink ${
           isBoss ? "bg-purple/10 border-purple ring-4 ring-purple shadow-nb-xl" : "bg-white shadow-nb-xl"
         } py-4 px-6 text-center`}
       >
         {isBoss && (
           <div className="mb-1.5 -rotate-1 rounded-nb-sm border-3 border-ink bg-purple px-4 py-0.5 font-display text-[18px] font-black uppercase text-white shadow-nb-sm">
-            👑 SOAL SPESIAL BOSS ROUND · SEMUA POIN x3
+            👑 SOAL SPESIAL BOSS ROUND · SEMUA POIN x{multiplier}
           </div>
         )}
 
-        {/* Arithmetic Expression Numbers */}
-        <div
-          className={`font-display font-black uppercase leading-none tracking-wider text-ink ${
-            question.expression.length > 15 ? "text-[56px]" : "text-[76px]"
-          }`}
-        >
-          {question.expression}
-        </div>
-
-        {/* Equal sign centered below */}
-        <div className="my-1 font-display text-[38px] font-black leading-none text-ink">
-          =
-        </div>
-
-        {/* Target Answer / Question Mark Box below equal sign */}
-        <div>
-          {question.revealedAnswer !== null ? (
-            <span className="inline-flex min-w-[130px] items-center justify-center rounded-nb border-5 border-ink bg-green px-7 py-1.5 font-display text-[56px] font-black uppercase leading-none text-ink shadow-nb-md animate-pop-in">
-              {question.revealedAnswer}
-            </span>
-          ) : (
-            <span className="inline-flex min-w-[130px] items-center justify-center rounded-nb border-5 border-ink bg-paper-deep px-7 py-1.5 font-display text-[56px] font-black uppercase leading-none text-ink/30 shadow-nb-sm">
-              ?
-            </span>
-          )}
-        </div>
+        <QuestionLine question={question} />
       </div>
+    </div>
+  );
+}
+
+const MAX_FONT_PX = 150;
+
+/** Whole question on one line ("18 - 2 + 15 = [?]"), as large as the card width allows. */
+function QuestionLine({ question }: { question: MathQuestionPublicState }) {
+  const line = useRef<HTMLDivElement>(null);
+  const [fontPx, setFontPx] = useState(MAX_FONT_PX);
+  const revealed = question.revealedAnswer;
+
+  useLayoutEffect(() => {
+    let alive = true;
+    const fit = () => {
+      const el = line.current;
+      if (!alive || !el?.parentElement) return;
+      el.style.fontSize = `${MAX_FONT_PX}px`;
+      const available = el.parentElement.clientWidth - 48;
+      const next = Math.min(MAX_FONT_PX, Math.floor((MAX_FONT_PX * available) / el.offsetWidth));
+      // Set it directly too: React skips the re-render when the state value is unchanged.
+      el.style.fontSize = `${next}px`;
+      setFontPx(next);
+    };
+    fit();
+    // The display font may load after the first measure and change the width.
+    void document.fonts?.ready.then(fit);
+    return () => {
+      alive = false;
+    };
+  }, [question.expression, revealed]);
+
+  const box =
+    revealed !== null ? (
+      <span className="cy-reveal inline-flex min-w-[1.4em] items-center justify-center rounded-nb border-5 border-ink bg-green px-[0.2em] py-[0.05em] text-ink shadow-nb-md animate-pop-in">
+        {revealed}
+      </span>
+    ) : (
+      <span className="cy-qbox inline-flex min-w-[1.4em] items-center justify-center rounded-nb border-5 border-ink bg-paper-deep px-[0.2em] py-[0.05em] text-ink/30 shadow-nb-sm">?</span>
+    );
+  // Fill-in questions already hold "= result"; the box replaces their "?".
+  const [before, after] = question.isBlank ? question.expression.split("?") : [`${question.expression} =`, ""];
+
+  return (
+    <div
+      ref={line}
+      className="inline-flex items-center gap-[0.25em] whitespace-nowrap py-2 font-display font-black uppercase leading-none tracking-wide text-ink"
+      style={{ fontSize: fontPx }}
+    >
+      {before.trim() && <span>{before.trim()}</span>}
+      {box}
+      {after.trim() && <span>{after.trim()}</span>}
     </div>
   );
 }

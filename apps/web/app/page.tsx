@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { GAME_INFO, GAME_TYPES } from "@tebak-kata/shared";
+import { GAME_INFO } from "@tebak-kata/shared";
+import { ENABLED_GAMES } from "@/games/nav";
 
 /** Design System v2.0 — Screen Map as a poster: Overlay / Host Dashboard / Admin. */
 const LINKS = [
@@ -46,7 +47,7 @@ export default function HomePage() {
       </p>
 
       <div className="flex max-w-3xl flex-wrap justify-center gap-2">
-        {GAME_TYPES.map((game) => (
+        {ENABLED_GAMES.map((game) => (
           <span key={game} className="rounded-full border-3 border-ink bg-white px-3 py-1 text-sm font-bold shadow-nb-sm">
             {GAME_INFO[game].emoji} {GAME_INFO[game].label}
           </span>

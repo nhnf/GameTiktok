@@ -1,6 +1,10 @@
 import {
-  isGameType,
+  bossGoalTarget,
+  resolveGiftRules,
   type ChampionEntry,
+  type GiftGoalState,
+  type GiftRules,
+  type PinnedComment,
   type GameStateHost,
   type GameStatePublic,
   type GameType,
@@ -17,8 +21,9 @@ import { PlayerRegistry } from "./playerRegistry.js";
 import { defaultSessionSettings, mergeSettings } from "./settings.js";
 import { settingsStore } from "./settingsStore.js";
 import { buildHostState, buildPublicState, type SessionSnapshot } from "./sessionViews.js";
+import { env, isEnabledGame } from "../env.js";
 
-type SessionListener = () => void;
+type SessionListener = (reason: "HOST" | "TIMER") => void;
 
 /**
  * Session state, settings and broadcasting. The lifecycle and comment/gift
@@ -27,7 +32,7 @@ type SessionListener = () => void;
 export abstract class SessionCore {
   protected sessionId: string | null = null;
   protected status: SessionStatus = "CREATED";
-  protected activeGame: GameType = "TEBAK_KATA";
+  protected activeGame: GameType = env.games[0];
   protected settings: SessionSettings = defaultSessionSettings();
   protected readonly players = new PlayerRegistry();
   protected totalComments = 0;
@@ -36,14 +41,14 @@ export abstract class SessionCore {
   protected lastSessionSummary: SessionSummary | null = null;
   protected readonly endedListeners = new Set<SessionListener>();
   protected readonly timer: LiveTimer;
-  protected giftGoal = {
-    currentCoins: 0,
-    targetCoins: 100,
-    tier: 1,
-    lastGifter: null as string | null,
-  };
+  protected giftGoal: GiftGoalState = { currentCoins: 0, targetCoins: 100, tier: 1, lastGifter: null };
   protected champions: ChampionEntry[] = [];
+  protected viewerCount: number | null = null;
+  private lastViewerPush = 0;
+  protected pinnedComment: PinnedComment | null = null;
+  private pinTimer: NodeJS.Timeout | undefined;
   private liveSourceProbe: (() => GameStateHost["liveSource"]) | null = null;
+  private autoLiveProbe: (() => GameStateHost["autoLive"]) | null = null;
   readonly games: GameAdapters;
 
   constructor(protected readonly broadcaster: Broadcaster) {
@@ -69,7 +74,7 @@ export abstract class SessionCore {
   async init(): Promise<void> {
     const stored = await settingsStore.load();
     if (stored) this.applySettings(mergeSettings(this.settings, stored));
-    if (isGameType(this.settings.activeGame)) this.activeGame = this.settings.activeGame;
+    if (isEnabledGame(this.settings.activeGame)) this.activeGame = this.settings.activeGame;
     await this.refreshChampions();
   }
 
@@ -78,6 +83,7 @@ export abstract class SessionCore {
       const endedSessions = await prisma.liveSession.findMany({
         where: {
           status: "ENDED",
+          ...(this.settings.championsResetAt && { endedAt: { gt: new Date(this.settings.championsResetAt) } }),
         },
         orderBy: { endedAt: "desc" },
         take: 200,
@@ -133,6 +139,14 @@ export abstract class SessionCore {
     } catch (err) {
       console.error("[champions] failed to fetch champions:", err);
     }
+  }
+
+  /** Clears the champions list without deleting session history (export still has it). */
+  async clearChampions(): Promise<void> {
+    this.settings = { ...this.settings, championsResetAt: new Date().toISOString() };
+    await settingsStore.save(this.settings);
+    await this.refreshChampions();
+    this.broadcastFullState();
   }
 
   async removeChampion(userId: string): Promise<void> {
@@ -297,6 +311,11 @@ export abstract class SessionCore {
     this.liveSourceProbe = probe;
   }
 
+  /** Lets the host dashboard show the Streamlabs auto-live countdown. */
+  setAutoLiveProbe(probe: () => GameStateHost["autoLive"]): void {
+    this.autoLiveProbe = probe;
+  }
+
   /** Called whenever a session ends (host, timer, or error). */
   onSessionEnded(listener: SessionListener): () => void {
     this.endedListeners.add(listener);
@@ -317,10 +336,41 @@ export abstract class SessionCore {
     return this.settings;
   }
 
+  /**
+   * TikTok reports viewers every few seconds; dashboards pick it up with the next full state.
+   * shortcut: pushes at most every 5 s on its own, so the number can lag that much.
+   */
+  setViewerCount(count: number | null): void {
+    if (count === this.viewerCount) return;
+    this.viewerCount = count;
+    if (Date.now() - this.lastViewerPush < 5000) return;
+    this.lastViewerPush = Date.now();
+    this.broadcastFullState();
+  }
+
+  /** Host highlights a viewer comment on the overlay; null removes it. */
+  setPinnedComment(comment: PinnedComment | null, durationSeconds?: number): void {
+    clearTimeout(this.pinTimer);
+    this.pinnedComment = comment && durationSeconds ? { ...comment, expiresAt: new Date(Date.now() + durationSeconds * 1000).toISOString() } : comment;
+    if (comment && durationSeconds) {
+      this.pinTimer = setTimeout(() => this.setPinnedComment(null), durationSeconds * 1000);
+      this.pinTimer.unref?.();
+    }
+    this.broadcastFullState();
+  }
+
+  /** Effective gift rules of a game (the active one by default). */
+  giftRulesFor(game: GameType = this.activeGame): GiftRules {
+    return resolveGiftRules(this.settings, game);
+  }
+
+  /** Returns settings with part of one game's gift rules replaced. */
+  protected withGiftRules(settings: SessionSettings, game: GameType, patch: Partial<GiftRules>): SessionSettings {
+    return { ...settings, giftRules: { ...settings.giftRules, [game]: { ...resolveGiftRules(settings, game), ...patch } } };
+  }
+
   setGiftGoalCoins(coins: number): void {
-    const valid = Math.max(1, Math.round(coins));
-    this.settings.giftGoalCoins = valid;
-    this.giftGoal.targetCoins = valid * this.giftGoal.tier;
+    this.applySettings(this.withGiftRules(this.settings, this.activeGame, { bossGoalCoins: Math.max(1, Math.round(coins)) }));
     void settingsStore.save(this.settings);
     this.broadcaster.publish({
       type: "GIFT_GOAL_UPDATED",
@@ -330,13 +380,7 @@ export abstract class SessionCore {
   }
 
   setLiveTimerSecondsPerCoin(seconds: number): void {
-    const valid = Math.max(0, Math.round(seconds));
-    if (!this.settings.liveTimer) {
-      this.settings.liveTimer = { enabled: true, initialMinutes: 30, secondsPerCoin: valid };
-    } else {
-      this.settings.liveTimer.secondsPerCoin = valid;
-    }
-    this.timer.setSecondsPerCoin(valid);
+    this.applySettings(this.withGiftRules(this.settings, this.activeGame, { secondsPerCoin: Math.max(0, Math.round(seconds)) }));
     void settingsStore.save(this.settings);
     this.broadcastFullState();
   }
@@ -344,12 +388,14 @@ export abstract class SessionCore {
   /** Pushes settings into the game modules that read them live. */
   protected applySettings(settings: SessionSettings): void {
     this.settings = settings;
-    if (settings.giftGoalCoins && settings.giftGoalCoins > 0) {
-      this.giftGoal.targetCoins = settings.giftGoalCoins * this.giftGoal.tier;
-    }
-    if (settings.liveTimer?.secondsPerCoin !== undefined) {
-      this.timer.setSecondsPerCoin(settings.liveTimer.secondsPerCoin);
-    }
+    const rules = resolveGiftRules(settings, this.activeGame);
+    this.giftGoal.targetCoins = bossGoalTarget(rules, this.giftGoal.tier);
+    // The host may lower the target mid-session; progress must not read above it.
+    this.giftGoal.currentCoins = Math.max(0, Math.min(this.giftGoal.currentCoins, this.giftGoal.targetCoins - 1));
+    this.giftGoal.bossMultiplier = this.activeGame === "MATEMATIKA" ? rules.bossMultiplier : undefined;
+    this.timer.setSecondsPerCoin(rules.secondsPerCoin);
+    this.timer.setMaxMinutes(rules.maxSessionMinutes);
+    this.games.MATEMATIKA.setBossMultiplier(resolveGiftRules(settings, "MATEMATIKA").bossMultiplier);
     this.games.TEBAK_KATA.updateSettings(settings);
     if (settings.tekaKata) this.games.TEKA_KATA.updateConfig(settings.tekaKata);
     if (settings.matematika) this.games.MATEMATIKA.updateConfig(settings.matematika);
@@ -372,8 +418,11 @@ export abstract class SessionCore {
         totalComments: this.totalComments,
         totalValidGuesses: this.totalValidGuesses,
         totalGifts: this.totalGifts,
+        viewers: this.viewerCount,
       },
       liveSource: this.liveSourceProbe?.() ?? null,
+      autoLive: this.autoLiveProbe?.() ?? null,
+      pinnedComment: this.pinnedComment,
     };
   }
 

@@ -41,6 +41,22 @@ export function QuickGiftTestCard({ token, disabled = false }: QuickGiftTestCard
     }
   };
 
+  const sendFollow = async () => {
+    setBusy("follow");
+    setError(null);
+    setSuccess(null);
+    try {
+      const user = username.trim() || "tester";
+      await api.mockFollow(token, { username: user });
+      setSuccess(`@${user} pura-pura follow. (Satu nama hanya muncul sekali per sesi.)`);
+      setTimeout(() => setSuccess(null), 3000);
+    } catch (err) {
+      setError(errorMessage(err, "Gagal mengirim tes follow."));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <Card>
       <div className="mb-2 flex items-center justify-between">
@@ -95,6 +111,16 @@ export function QuickGiftTestCard({ token, disabled = false }: QuickGiftTestCard
           onClick={() => void sendGift("100", 100, "Paus Biru", 1)}
         >
           {busy === "100" ? "Mengirim..." : "💥 100 Koin (Reset Skor)"}
+        </Button>
+
+        <Button
+          size="sm"
+          variant="secondary"
+          className="col-span-2"
+          disabled={disabled || busy !== null}
+          onClick={() => void sendFollow()}
+        >
+          {busy === "follow" ? "Mengirim..." : "💖 Tes Follow Baru"}
         </Button>
       </div>
 

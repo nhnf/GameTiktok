@@ -1,6 +1,9 @@
 import "dotenv/config";
+import { isGameType, parseEnabledGames, type GameType } from "@tebak-kata/shared";
 
 export const env = {
+  /** Games this edition sells; unset = bundle (all games). */
+  games: parseEnabledGames(process.env.GAMES),
   port: Number(process.env.PORT ?? 4000),
   hostToken: process.env.HOST_TOKEN ?? "dev-host-token",
   webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
@@ -19,4 +22,23 @@ export const env = {
    */
   tiktokSessionId: process.env.TIKTOK_SESSION_ID || undefined,
   tiktokTargetIdc: process.env.TIKTOK_TT_TARGET_IDC || undefined,
+  /** Who goes live: Streamlabs Desktop on this PC (default) or this machine itself ("vps": Streamlabs TikTok API + ffmpeg). */
+  liveOutput: (process.env.LIVE_OUTPUT === "vps" ? "vps" : "streamlabs-desktop") as "vps" | "streamlabs-desktop",
+  /** Streamlabs token with TikTok LIVE access (same as the Stream Key Generator's). Keep it secret. */
+  streamlabsTiktokToken: process.env.STREAMLABS_TIKTOK_TOKEN ?? "",
+  streamTitle: process.env.STREAM_TITLE || "Game LIVE",
+  /** TikTok game_mask_id; empty = Other. */
+  streamCategory: process.env.STREAM_CATEGORY ?? "",
+  streamAudience: process.env.STREAM_AUDIENCE === "1" ? "1" : "0",
+  streamDisplay: process.env.STREAM_DISPLAY || ":99",
+  streamSize: process.env.STREAM_SIZE || "720x1280",
+  streamFps: Number(process.env.STREAM_FPS ?? 30),
+  streamBitrate: process.env.STREAM_BITRATE || "2500k",
+  streamAudioSource: process.env.STREAM_AUDIO_SOURCE ?? "overlay.monitor",
+  streamMusic: process.env.STREAM_MUSIC ?? "",
+  streamMusicVolume: Number(process.env.STREAM_MUSIC_VOLUME ?? 0.25),
 };
+
+export function isEnabledGame(value: unknown): value is GameType {
+  return isGameType(value) && env.games.includes(value);
+}

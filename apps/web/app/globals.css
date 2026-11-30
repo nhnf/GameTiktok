@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&family=Exo+2:ital,wght@0,600;0,700;0,800;1,800;1,900&family=Rajdhani:wght@500;600;700&family=Kaushan+Script&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -6,7 +6,165 @@
 
 :root {
   color-scheme: light;
+  /* Design colors as RGB channels (DESIGN_COLORS); overlay themes override them. */
+  --c-ink: 17 17 17;
+  --c-paper: 255 244 224;
+  --c-paper-deep: 234 219 192;
+  --c-white: 255 255 255;
+  --c-muted: 92 92 92;
+  --c-yellow: 255 214 10;
+  --c-pink: 255 92 168;
+  --c-blue: 77 124 254;
+  --c-green: 46 229 157;
+  --c-orange: 255 138 0;
+  --c-red: 255 59 48;
+  --c-purple: 155 107 255;
 }
+
+/* Overlay theme "cyber": dark navy, chamfered neon panels (cyan → purple), Exo 2 / Rajdhani. */
+.theme-cyber {
+  --c-ink: 236 236 255;
+  --c-paper: 11 8 32;
+  --c-paper-deep: 28 22 96;
+  --c-white: 16 12 48;
+  --c-muted: 160 170 220;
+  --c-yellow: 253 216 53;
+  --c-pink: 255 64 160;
+  --c-blue: 47 95 224;
+  --c-green: 52 240 160;
+  --c-orange: 255 150 40;
+  --c-red: 239 35 80;
+  --c-purple: 168 85 247;
+  --font-display: "Exo 2";
+  --font-ui: "Rajdhani";
+  --font-mono: "Rajdhani";
+  --cy-cyan: #2f5fe0;
+  --cy-purple: #7111b0;
+  --cy-magenta: #e040fb;
+  font-weight: 600;
+}
+.theme-cyber:not(.bg-transparent) {
+  background:
+    repeating-linear-gradient(90deg, rgb(70 60 230 / 0.06) 0 2px, transparent 2px 9px),
+    radial-gradient(ellipse at 15% 40%, rgb(90 20 170 / 0.35), transparent 45%),
+    radial-gradient(ellipse at 50% 30%, rgb(10 30 150 / 0.45), transparent 60%),
+    linear-gradient(180deg, #030a35, #000b19);
+}
+.theme-cyber .font-display { font-weight: 800; letter-spacing: 0.01em; }
+.theme-cyber .font-mono { font-weight: 700; }
+.theme-cyber .border-ink { border-color: var(--cy-cyan); }
+.theme-cyber [class*="shadow-nb"] {
+  box-shadow: 0 0 14px rgb(47 95 224 / 0.55), inset 0 0 10px rgb(47 95 224 / 0.15) !important;
+}
+.theme-cyber .rounded-full[class*="px-"] { border-radius: 10px; }
+
+/* Panels: thin chamfered neon frame (magenta/purple left → blue/cyan right) with bloom, drawn as a 9-slice SVG so the glow can spill outside. */
+.theme-cyber {
+  --cy-frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E %3Cdefs%3E %3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23a33ff9'/%3E%3Cstop offset='.3' stop-color='%236335dd'/%3E%3Cstop offset='.62' stop-color='%233f28e8'/%3E%3Cstop offset='1' stop-color='%230f5ac0'/%3E%3C/linearGradient%3E %3Cfilter id='b' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeGaussianBlur stdDeviation='4.5'/%3E%3C/filter%3E %3C/defs%3E %3Cpolygon points='24,12 96,12 108,24 108,96 96,108 24,108 12,96 12,24' fill='%23020a2e' fill-opacity='.86'/%3E %3Cpolygon points='22,6 98,6 114,22 114,98 98,114 22,114 6,98 6,22' fill='none' stroke='url(%23g)' stroke-width='1.2' stroke-opacity='.45'/%3E %3Cg filter='url(%23b)' stroke-width='9'%3E %3Cpolygon points='24,12 96,12 108,24 108,96 96,108 24,108 12,96 12,24' fill='none' stroke='url(%23g)'/%3E %3Cpath d='M42 16H50M56 16H62M66 16H79' stroke='url(%23g)'/%3E %3C/g%3E %3Cpolygon points='24,12 96,12 108,24 108,96 96,108 24,108 12,96 12,24' fill='none' stroke='url(%23g)' stroke-width='2.6'/%3E %3Cpolygon points='24,12 96,12 108,24 108,96 96,108 24,108 12,96 12,24' fill='none' stroke='%23b8c4ff' stroke-width='.8' stroke-opacity='.55'/%3E %3Cpath d='M42 16.5H50' stroke='%23a33ff9' stroke-width='3'/%3E%3Cpath d='M56 16.5H62' stroke='%233f28e8' stroke-width='3'/%3E%3Cpath d='M66 16.5H79' stroke='%232f6fe8' stroke-width='3'/%3E %3Cpath d='M43 103.5H55' stroke='%236335dd' stroke-width='2'/%3E%3Cpath d='M62 103.5H76' stroke='%230f5ac0' stroke-width='2'/%3E %3Cpath d='M19 40 V30 L30 19 H40' fill='none' stroke='%230f5ac0' stroke-width='1.6' stroke-opacity='.85'/%3E %3Cpath d='M101 80 V90 L90 101 H80' fill='none' stroke='%23a33ff9' stroke-width='1.6' stroke-opacity='.85'/%3E %3C/svg%3E") 40 fill / 40px / 12px stretch;
+}
+.theme-cyber .rounded-nb.bg-white,
+.theme-cyber .rounded-full.bg-white,
+.theme-cyber .cy-frame,
+.theme-cyber .cy-title {
+  border-radius: 0;
+  border-color: transparent !important;
+  border-image: var(--cy-frame);
+  box-shadow: none !important;
+  background: transparent;
+}
+.theme-cyber .rounded-full.bg-white,
+.theme-cyber .rounded-nb.bg-white.cy-small { border-image-width: 28px; }
+/* Header strips inside panels are just text on the panel, like the reference. */
+.theme-cyber .rounded-nb.bg-white > .bg-ink { background: transparent; }
+.theme-cyber [data-gift-anchor] > .bg-yellow { background: transparent; border-color: rgb(63 40 232 / 0.5) !important; }
+.theme-cyber [data-gift-anchor] > .bg-yellow,
+.theme-cyber [data-gift-anchor] > .bg-yellow * { color: #fde047 !important; }
+
+/* Title: skewed neon plate with double outline; LIVE as a red slanted tag. */
+.theme-cyber .cy-title {
+  transform: skewX(-14deg);
+  border-image-width: 48px;
+  border-image-outset: 16px;
+}
+.theme-cyber .cy-title > div {
+  transform: skewX(14deg);
+  font-family: "Exo 2", sans-serif;
+  font-style: italic;
+  font-weight: 900;
+  font-size: 70px;
+  color: #f2f0ff !important;
+  text-shadow: 0 0 10px var(--cy-cyan), 0 0 26px rgb(47 95 224 / 0.7), 0 4px 0 #3b0f8c;
+}
+.theme-cyber .cy-live {
+  transform: skewX(-12deg) rotate(-4deg);
+  border-radius: 6px;
+  border-color: #fda4af !important;
+  background: #e11d48;
+  box-shadow: 0 0 18px #e11d48 !important;
+}
+.theme-cyber .cy-live > span:last-child { color: #fff; font-style: italic; font-weight: 900; }
+.theme-cyber .cy-qbox {
+  border-color: var(--cy-magenta) !important;
+  background: rgb(224 64 251 / 0.08);
+  color: var(--cy-magenta);
+  box-shadow: 0 0 18px rgb(224 64 251 / 0.7), inset 0 0 18px rgb(224 64 251 / 0.45) !important;
+}
+.theme-cyber .cy-reveal {
+  border-color: #34f0a0 !important;
+  background: rgb(52 240 160 / 0.1);
+  color: #34f0a0 !important;
+  text-shadow: 0 0 16px #34f0a0;
+  box-shadow: 0 0 22px rgb(52 240 160 / 0.8), inset 0 0 18px rgb(52 240 160 / 0.45) !important;
+}
+.theme-cyber .cy-script {
+  font-family: "Kaushan Script", cursive;
+  color: #fff;
+  text-shadow: 0 0 6px var(--cy-magenta), 0 0 18px var(--cy-magenta), 0 0 34px var(--cy-purple);
+}
+
+/* Notices and celebration banners: colored fills become neon outlines, big cards get the panel frame. */
+.theme-cyber :is(.cy-notice, .cy-banners) .bg-yellow { --n: #fde047; }
+.theme-cyber :is(.cy-notice, .cy-banners) .bg-green { --n: #34f0a0; }
+.theme-cyber :is(.cy-notice, .cy-banners) .bg-blue { --n: #4f7dff; }
+.theme-cyber :is(.cy-notice, .cy-banners) .bg-pink { --n: #ff4fd8; }
+.theme-cyber :is(.cy-notice, .cy-banners) .bg-orange { --n: #ff9a3c; }
+.theme-cyber :is(.cy-notice, .cy-banners) .bg-red { --n: #ff3b6b; }
+.theme-cyber :is(.cy-notice, .cy-banners) .bg-purple { --n: #b26bff; }
+.theme-cyber :is(.cy-notice, .cy-banners) .bg-white { --n: #6f8bff; }
+.theme-cyber :is(.cy-notice, .cy-banners) :is(.bg-yellow, .bg-green, .bg-blue, .bg-pink, .bg-orange, .bg-red, .bg-purple, .bg-white) {
+  background: #070a2ae6 !important;
+  border-color: var(--n) !important;
+  color: var(--n) !important;
+  text-shadow: 0 0 12px var(--n);
+  box-shadow: 0 0 16px var(--n), inset 0 0 14px var(--n) !important;
+}
+.theme-cyber :is(.cy-notice, .cy-banners) :is([class*="text-ink"], .text-white, [class*="text-white/"], .text-muted) { color: inherit !important; }
+.theme-cyber :is(.cy-notice, .cy-banners :is([class*="shadow-nb-xl"], [class*="shadow-nb-lg"], [class*="shadow-nb-2xl"])) {
+  border-radius: 0;
+  border-color: transparent !important;
+  border-image: var(--cy-frame);
+  border-image-outset: 14px;
+  /* Opaque under the frame's translucent fill so what's behind a notice doesn't show through. */
+  background: #050822 !important;
+  box-shadow: none !important;
+  color: #f2f0ff !important;
+  text-shadow: 0 0 14px rgb(163 63 249 / 0.9);
+}
+.theme-cyber .cy-notice.rounded-full { border-image-width: 32px; }
+
+/* Neon fills are light, so their text stays dark. */
+.theme-cyber :is(.bg-yellow, .bg-pink, .bg-blue, .bg-green, .bg-orange) { color: #0b0820; }
+.theme-cyber :is(.bg-yellow, .bg-pink, .bg-blue, .bg-green, .bg-orange) :is([class*="text-ink"], [class*="text-muted"]),
+.theme-cyber :is(.bg-yellow, .bg-pink, .bg-blue, .bg-green, .bg-orange):is([class*="text-ink"], [class*="text-muted"]) {
+  color: #0b0820;
+}
+/* "ink" turns light and "white"/"paper" dark; text and dim layers that meant the real colors keep them. */
+.theme-cyber .bg-ink { background-color: rgb(47 95 224 / 0.08); }
+.theme-cyber [class*="bg-ink/"] { background-color: rgb(11 8 32 / 0.6); }
+.theme-cyber .text-white { color: #fff; }
+.theme-cyber [class*="text-white/"] { color: rgb(255 255 255 / 0.8); }
+.theme-cyber :is(.bg-yellow, .bg-pink, .bg-blue, .bg-green, .bg-orange) .bg-ink { background-color: #0b0820; }
+.theme-cyber .text-paper { color: rgb(var(--c-ink)); }
 
 html,
 body {
@@ -76,5 +234,40 @@ body {
     animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+  }
+}
+
+/* Floating "+300" / "-100" on the Top 10 after a gift. */
+@keyframes delta-float {
+  0% {
+    transform: translateY(12px) scale(0.6);
+    opacity: 0;
+  }
+  15% {
+    transform: translateY(0) scale(1.15);
+    opacity: 1;
+  }
+  75% {
+    transform: translateY(-18px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-34px) scale(1);
+    opacity: 0;
+  }
+}
+
+/* Hearts rising from the follow ribbon. */
+@keyframes heart-float {
+  0% {
+    transform: translateY(20px) scale(0.4);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-140px) scale(1.1) rotate(12deg);
+    opacity: 0;
   }
 }

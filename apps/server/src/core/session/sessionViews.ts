@@ -1,3 +1,4 @@
+import { resolveGiftRules } from "@tebak-kata/shared";
 import type {
   ChampionEntry,
   GameStateHost,
@@ -6,6 +7,7 @@ import type {
   GiftGoalState,
   LeaderboardEntry,
   LiveSessionTimer,
+  PinnedComment,
   SessionProgress,
   SessionSettings,
   SessionStatus,
@@ -23,8 +25,10 @@ export interface SessionSnapshot {
   giftGoal: GiftGoalState;
   champions: ChampionEntry[];
   lastSessionSummary: SessionSummary | null;
-  stats: { totalPlayers: number; totalComments: number; totalValidGuesses: number; totalGifts: number };
+  stats: { totalPlayers: number; totalComments: number; totalValidGuesses: number; totalGifts: number; viewers: number | null };
+  pinnedComment: PinnedComment | null;
   liveSource: GameStateHost["liveSource"];
+  autoLive: GameStateHost["autoLive"];
 }
 
 /** Progress counters from every game module, merged into one object. */
@@ -41,6 +45,10 @@ export function buildPublicState(s: SessionSnapshot, games: GameAdapters): GameS
     puzzle: games.TEBAK_KATA.getPublicState(),
     tekaKataPuzzle: games.TEKA_KATA.getPublicState(),
     mathQuestion: games.MATEMATIKA.getPublicState(),
+    giftEffects: resolveGiftRules(s.settings, s.activeGame).effects,
+    giftPointsPerCoin: resolveGiftRules(s.settings, s.activeGame).pointsPerCoin,
+    pinnedComment: s.pinnedComment,
+    overlayTheme: s.settings.overlayTheme ?? "brutal",
     battle: games.AUTO_BATTLE.getPublicState(),
     mathBattle: games.MATEMATIKA_BATTLE.getPublicState(),
     leaderboard: s.leaderboard,
@@ -80,6 +88,8 @@ export function buildHostState(s: SessionSnapshot, games: GameAdapters): GameSta
     lastSessionSummary: s.lastSessionSummary,
     stats: s.stats,
     liveSource: s.liveSource,
+    autoLive: s.autoLive,
+    pinnedComment: s.pinnedComment,
   };
 }
 

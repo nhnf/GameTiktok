@@ -2,26 +2,20 @@ import { nanoid } from "nanoid";
 import {
   DEFAULT_MATH_CONFIG,
   MATH_AUTO_ADVANCE_MS,
-  calculateMathPoints,
   generateMathQuestion,
-  normalizeMathAnswer,
   sanitizeMathConfig,
-  type ChatVerdict,
   type GeneratedMathQuestion,
-  type IncomingComment,
-  type IncomingGift,
   type MathConfig,
   type MathCorrectAnswer,
   type MathQuestionHostState,
   type MathQuestionPublicState,
   type MathQuestionStatus,
-  type SessionSettings,
 } from "@tebak-kata/shared";
 import type { Broadcaster } from "../../core/realtime/broadcaster.js";
-import type { GameAdapter, GameAdapterContext } from "../../core/session/gameAdapter.js";
+import type { GameAdapterContext } from "../../core/session/gameAdapter.js";
 import { mathStore } from "./persistence.js";
 
-interface ActiveQuestion extends GeneratedMathQuestion {
+export interface ActiveQuestion extends GeneratedMathQuestion {
   dbId: string;
   durationSeconds: number;
   status: MathQuestionStatus;
@@ -45,6 +39,9 @@ export abstract class MathQuestionFlow {
   protected questionsCompleted = 0;
   protected totalAnswers = 0;
   protected nextIsBoss = false;
+  /** The current Boss was already re-run once after a pause; it must not be carried again. */
+  protected bossCarried = false;
+  protected bossMultiplier = 3;
 
   constructor(
     protected readonly broadcaster: Broadcaster,
@@ -59,8 +56,14 @@ export abstract class MathQuestionFlow {
     this.config = sanitizeMathConfig({ ...this.config, ...partial });
   }
 
+  /** Boss Round point multiplier from the host's gift rules. */
+  setBossMultiplier(multiplier: number): void {
+    this.bossMultiplier = multiplier;
+  }
+
   setNextBoss(isBoss: boolean = true): void {
     this.nextIsBoss = isBoss;
+    this.bossCarried = false;
   }
 
   getProgress() {
@@ -89,6 +92,7 @@ export abstract class MathQuestionFlow {
 
     this.question = {
       ...generated,
+      ...(isBoss && { pointMultiplier: this.bossMultiplier }),
       dbId,
       durationSeconds,
       status: "READY",

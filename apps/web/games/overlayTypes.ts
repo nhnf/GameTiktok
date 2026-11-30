@@ -23,6 +23,8 @@ export interface BannerSpec {
   confetti?: boolean;
   /** Wait for the current banner to finish instead of replacing it. */
   queue?: boolean;
+  /** Show this long after the event, so effects fired by the same gift play first. */
+  delayMs?: number;
   /** "center": rendered in the middle band; "free": the banner positions itself. */
   placement: "center" | "free";
   render(motion: boolean): ReactNode;

@@ -40,6 +40,18 @@ export function mockRouter(manager: GameSessionManager): Router {
   );
 
   router.post(
+    "/follow",
+    asyncRoute(async (req, res) => {
+      const parsed = commentInput.pick({ platformUserId: true, username: true }).safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: "Username wajib diisi." });
+      if (!manager.isLive()) return res.status(409).json({ error: "Sesi LIVE belum berjalan." });
+      const { username, platformUserId } = parsed.data;
+      await manager.handleFollow({ platformUserId: platformUserId ?? `manual-${username}`, username });
+      res.json({ ok: true });
+    }),
+  );
+
+  router.post(
     "/gift",
     asyncRoute(async (req, res) => {
       const parsed = giftInput.safeParse(req.body);

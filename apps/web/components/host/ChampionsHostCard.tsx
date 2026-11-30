@@ -96,11 +96,35 @@ export function ChampionsHostCard({
     }
   };
 
+  const handleClearAll = async () => {
+    if (!window.confirm("Hapus SEMUA juara bertahan? Daftar mulai dari nol lagi. Riwayat sesi tetap tersimpan (masih ada di Ekspor Data).")) {
+      return;
+    }
+    setBusyId("*");
+    setError(null);
+    setSuccess(null);
+    try {
+      await api.clearChampions(token);
+      setSuccess("Daftar juara bertahan sudah dikosongkan.");
+      setTimeout(() => setSuccess(null), 3000);
+    } catch (err) {
+      setError(errorMessage(err, "Gagal menghapus daftar juara."));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <Card>
-      <div className="mb-2 flex items-center justify-between">
+      <div className="mb-2 flex items-center justify-between gap-2">
         <CardTitle className="mb-0 text-base">👑 Juara Bertahan</CardTitle>
-        <span className="text-[11px] font-bold text-muted">Sepanjang Waktu</span>
+        {list.length > 0 ? (
+          <Button size="sm" variant="danger" className="h-7 px-2 text-[11px]" disabled={disabled || busyId !== null} onClick={() => void handleClearAll()}>
+            {busyId === "*" ? "..." : "Hapus semua"}
+          </Button>
+        ) : (
+          <span className="text-[11px] font-bold text-muted">Sepanjang Waktu</span>
+        )}
       </div>
 
       {error && <ErrorNote message={error} className="mb-2" />}

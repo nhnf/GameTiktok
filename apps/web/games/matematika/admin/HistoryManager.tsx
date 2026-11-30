@@ -87,7 +87,7 @@ export function MathHistoryManager() {
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-3">
                     <span className="font-display text-2xl font-black tracking-wide text-ink">
-                      {q.expression} = {q.answer}
+                      {q.expression.includes("?") ? `${q.expression}  →  ? = ${q.answer}` : `${q.expression} = ${q.answer}`}
                     </span>
                   </div>
                   <div className="text-xs font-bold">

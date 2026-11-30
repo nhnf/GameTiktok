@@ -10,6 +10,7 @@ const CONFIG_KEYS: (keyof MathConfig)[] = [
   "minNumber",
   "maxNumber",
   "operationMode",
+  "questionStyle",
   "allowNegative",
   "autoNext",
   "minPoints",
@@ -30,7 +31,7 @@ export function matematikaRouter(manager: GameSessionManager): Router {
   const game = () => manager.getMatematikaAdapter();
   const guardLive = () => {
     if (manager.getActiveGame() !== "MATEMATIKA") throw new Error("Game aktif bukan Matematika.");
-    if (!manager.isLive()) throw new Error("Sesi LIVE belum berjalan.");
+    if (manager.getStatus() !== "ACTIVE") throw new Error("Sesi LIVE belum berjalan atau sedang dijeda.");
   };
   const saveConfig = (body: unknown) =>
     manager.updateSettings({ matematika: sanitizeMathConfig({ ...game().getConfig(), ...pickConfig(body) }) });

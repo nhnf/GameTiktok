@@ -1,9 +1,9 @@
 import type { Config } from "tailwindcss";
-import { DESIGN_BORDER, DESIGN_COLORS, DESIGN_RADIUS, DESIGN_SHADOW } from "@tebak-kata/shared";
+import { DESIGN_BORDER, DESIGN_RADIUS, DESIGN_SHADOW } from "@tebak-kata/shared";
 
 // Design System v2.0 (Neo-Brutalism) — tokens sourced from the shared
 // package so overlay/host/admin never drift. See PLAN_Redesign_Neo_Brutalism.md §4.
-const hardShadow = (px: number) => `${px}px ${px}px 0 0 ${DESIGN_COLORS.ink}`;
+const hardShadow = (px: number) => `${px}px ${px}px 0 0 rgb(var(--c-ink))`;
 const bounce = "cubic-bezier(.34,1.56,.64,1)";
 
 const config: Config = {
@@ -15,19 +15,13 @@ const config: Config = {
   },
   theme: {
     extend: {
-      colors: {
-        ink: DESIGN_COLORS.ink,
-        paper: DESIGN_COLORS.paper,
-        "paper-deep": DESIGN_COLORS.paperDeep,
-        muted: DESIGN_COLORS.muted,
-        yellow: DESIGN_COLORS.yellow,
-        pink: DESIGN_COLORS.pink,
-        blue: DESIGN_COLORS.blue,
-        green: DESIGN_COLORS.green,
-        orange: DESIGN_COLORS.orange,
-        red: DESIGN_COLORS.red,
-        purple: DESIGN_COLORS.purple,
-      },
+      // CSS variables (channels set in globals.css) so an overlay theme can recolor everything.
+      colors: Object.fromEntries(
+        ["ink", "paper", "paper-deep", "white", "muted", "yellow", "pink", "blue", "green", "orange", "red", "purple"].map((c) => [
+          c,
+          `rgb(var(--c-${c}) / <alpha-value>)`,
+        ]),
+      ),
       fontFamily: {
         display: ["var(--font-display)", '"Archivo Black"', "sans-serif"],
         ui: ["var(--font-ui)", '"Space Grotesk"', "sans-serif"],
@@ -56,8 +50,8 @@ const config: Config = {
           "100%": { transform: "scaleY(1)" },
         },
         "tile-flash": {
-          "0%, 45%": { backgroundColor: DESIGN_COLORS.yellow },
-          "100%": { backgroundColor: DESIGN_COLORS.white },
+          "0%, 45%": { backgroundColor: "rgb(var(--c-yellow))" },
+          "100%": { backgroundColor: "rgb(var(--c-white))" },
         },
         "drop-in": {
           "0%": { transform: "translateY(-140%)", opacity: "0" },

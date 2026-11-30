@@ -27,6 +27,113 @@ describe("GameSessionManager", () => {
     expect(manager.getHostState().timer).toBeNull();
   });
 
+  it("clearing champions empties the list but later sessions count again", async () => {
+    const manager = new GameSessionManager(new Broadcaster());
+    const playOne = async (user: string) => {
+      await manager.startSession({ activeGame: "MATEMATIKA" });
+      await manager.handleComment({ platformUserId: user, username: user, rawComment: String(manager.getHostState().mathQuestion!.answer) });
+      await manager.endSession();
+    };
+    await playOne("juara_lama");
+    expect(manager.getHostState().champions.some((c) => c.userId === "juara_lama")).toBe(true);
+
+    await manager.clearChampions();
+    expect(manager.getHostState().champions).toEqual([]);
+
+    await new Promise((r) => setTimeout(r, 5)); // endedAt must be strictly after the reset time
+    await playOne("juara_baru");
+    expect(manager.getHostState().champions.map((c) => c.userId)).toEqual(["juara_baru"]);
+    await manager.updateSettings({ championsResetAt: new Date(0).toISOString() }); // don't hide other tests' sessions
+  });
+
+  it("champion is the session's real #1 including gift points, not only answer points", async () => {
+    const manager = new GameSessionManager(new Broadcaster());
+    await manager.startSession({ activeGame: "MATEMATIKA" });
+    await manager.handleComment({ platformUserId: "penjawab", username: "penjawab", rawComment: String(manager.getHostState().mathQuestion!.answer) });
+    await manager.handleGift({ platformUserId: "pengirim", username: "pengirim", giftId: "g5", diamondCount: 5, count: 1 });
+    expect(manager.getHostState().leaderboard[0].userId).toBe("pengirim");
+    await manager.endSession();
+    expect(manager.getHostState().champions.find((c) => c.userId === "pengirim")).toBeDefined();
+    expect(manager.getHostState().champions.find((c) => c.userId === "penjawab")).toBeUndefined();
+  });
+
+  it("gift goal progress never reads above its target", async () => {
+    const manager = new GameSessionManager(new Broadcaster());
+    await manager.startSession({ activeGame: "MATEMATIKA", giftGoalCoins: 10 });
+    await manager.handleGift({ platformUserId: "g", username: "g", giftId: "paus", diamondCount: 100, count: 1 });
+    let goal = manager.getHostState().giftGoal!;
+    expect(goal.tier).toBe(2); // one Boss per gift
+    expect(goal.currentCoins).toBeLessThan(goal.targetCoins);
+
+    await manager.handleGift({ platformUserId: "g", username: "g", giftId: "g5", diamondCount: 5, count: 1 });
+    manager.setGiftGoalCoins(3); // host lowers the target below the progress
+    goal = manager.getHostState().giftGoal!;
+    expect(goal.currentCoins).toBeLessThan(goal.targetCoins);
+    await manager.endSession();
+  });
+
+  it("a follow is thanked once per session with the game's follow bonus", async () => {
+    const broadcaster = new Broadcaster();
+    const follows: string[] = [];
+    const original = broadcaster.publish.bind(broadcaster);
+    broadcaster.publish = (event) => {
+      if (event.type === "NEW_FOLLOWER") follows.push(event.payload.username);
+      return original(event);
+    };
+    const manager = new GameSessionManager(broadcaster);
+    await manager.startSession({ activeGame: "MATEMATIKA" });
+    await manager.handleFollow({ platformUserId: "f1", username: "fans" });
+    await manager.handleFollow({ platformUserId: "f1", username: "fans" }); // unfollow + follow again
+    expect(follows).toEqual(["fans"]);
+    expect(manager.getHostState().leaderboard.find((e) => e.userId === "f1")?.points).toBe(50);
+    await manager.endSession();
+  });
+
+  it("keeps a newest-first gift history per session for the host dashboard", async () => {
+    const manager = new GameSessionManager(new Broadcaster());
+    await manager.startSession({ activeGame: "MATEMATIKA" });
+    await manager.handleGift({ platformUserId: "a", username: "andi", giftId: "rose", giftName: "Mawar", diamondCount: 1, count: 3 });
+    await manager.handleGift({ platformUserId: "b", username: "budi", giftId: "pedang", giftName: "Pedang", diamondCount: 30, count: 1 });
+    const log = manager.getGiftLog();
+    expect(log.map((g) => [g.username, g.giftName, g.coins])).toEqual([["budi", "Pedang", 30], ["andi", "Mawar", 3]]);
+    expect(log[0].deductedOpponentPoints).toBe(100);
+    await manager.endSession();
+    await manager.startSession({ activeGame: "MATEMATIKA" });
+    expect(manager.getGiftLog()).toEqual([]);
+    await manager.endSession();
+  });
+
+  it("forwards every comment to the host and pins a comment on the overlay", async () => {
+    const broadcaster = new Broadcaster();
+    const seen: string[] = [];
+    const original = broadcaster.publish.bind(broadcaster);
+    broadcaster.publish = (event, audience) => {
+      if (event.type === "LIVE_COMMENT") seen.push(`${audience}:${event.payload.rawComment}`);
+      return original(event, audience);
+    };
+    const manager = new GameSessionManager(broadcaster);
+    await manager.startSession({ activeGame: "MATEMATIKA" });
+    await manager.handleComment({ platformUserId: "u", username: "u", rawComment: "halo kak semangat" });
+    expect(seen).toEqual(["host:halo kak semangat"]);
+
+    manager.setPinnedComment({ username: "u", text: "halo kak semangat" });
+    expect(manager.getPublicState().pinnedComment?.text).toBe("halo kak semangat");
+    manager.setPinnedComment(null);
+    expect(manager.getPublicState().pinnedComment).toBeNull();
+    await manager.endSession();
+  });
+
+  it("a host message pin removes itself when its time is up", async () => {
+    const manager = new GameSessionManager(new Broadcaster());
+    await manager.startSession({ activeGame: "MATEMATIKA" });
+    manager.setPinnedComment({ username: "akunlive", text: "Jangan lupa follow!", fromHost: true }, 0.05);
+    expect(manager.getPublicState().pinnedComment).toMatchObject({ fromHost: true, text: "Jangan lupa follow!" });
+    expect(manager.getPublicState().pinnedComment?.expiresAt).toBeDefined();
+    await new Promise((r) => setTimeout(r, 120));
+    expect(manager.getPublicState().pinnedComment).toBeNull();
+    await manager.endSession();
+  });
+
   it("switching game while paused keeps the new game paused and resumable", async () => {
     const manager = new GameSessionManager(new Broadcaster());
     await manager.startSession({ activeGame: "TEBAK_KATA" });
@@ -129,6 +236,28 @@ describe("GameSessionManager", () => {
     await manager.endSession();
   });
 
+  it("host can turn the LIVE countdown off and back on mid-session with a chosen time", async () => {
+    const manager = new GameSessionManager(new Broadcaster());
+    await manager.startSession({ activeGame: "TEBAK_KATA", liveTimer: { enabled: true, initialMinutes: 10, secondsPerCoin: 10 } });
+    expect(manager.getHostState().timer).not.toBeNull();
+
+    await manager.setLiveTimerEnabled(false);
+    expect(manager.getHostState().timer).toBeNull();
+    expect(manager.getHostState().status).toBe("ACTIVE");
+    expect(() => manager.addLiveTimerSeconds(60)).toThrow();
+
+    // Gifts while off add no time.
+    await manager.handleGift({ platformUserId: "u1", username: "u1", giftId: "5655", diamondCount: 1, count: 1 });
+
+    await manager.setLiveTimerEnabled(true, 15);
+    const timer = manager.getHostState().timer;
+    expect(timer?.enabled).toBe(true);
+    expect(timer?.secondsAddedByGifts).toBe(0);
+    expect(timer?.secondsRemaining).toBe(15 * 60);
+
+    await manager.endSession();
+  });
+
   it("exports sessions and merges champions from another laptop data payload", async () => {
     const manager = new GameSessionManager(new Broadcaster());
     await manager.init();
@@ -145,7 +274,8 @@ describe("GameSessionManager", () => {
       activeGame: "TEBAK_KATA",
       settingsJson: "{}",
       startedAt: new Date(Date.now() - 3600_000).toISOString(),
-      endedAt: new Date(Date.now() - 1800_000).toISOString(),
+      // Newest ended session, so it stays in the top-5 list whatever earlier tests left behind.
+      endedAt: new Date().toISOString(),
       players: [
         {
           platformUserId: "champion_b_user",

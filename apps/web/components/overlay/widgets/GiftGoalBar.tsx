@@ -21,7 +21,7 @@ export function GiftGoalBar({ goal, reducedMotion = false }: GiftGoalBarProps) {
         <div className="flex items-center gap-1.5 font-display text-[18px] font-black uppercase tracking-wider text-ink">
           <span>🎯 TARGET GIFT (TIER #{goal.tier})</span>
           <span className="rounded-full border-2 border-ink bg-purple px-2 py-0.5 text-[14px] text-white">
-            👑 BOSS ROUND 3X POIN
+            👑 BOSS ROUND {goal.bossMultiplier ?? 3}X POIN
           </span>
         </div>
         <div className="font-mono text-[18px] font-black text-ink">

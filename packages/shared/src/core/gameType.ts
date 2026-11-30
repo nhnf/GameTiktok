@@ -48,3 +48,15 @@ export const GAME_INFO: Record<GameType, GameInfo> = {
 export function isGameType(value: unknown): value is GameType {
   return typeof value === "string" && (GAME_TYPES as readonly string[]).includes(value);
 }
+
+/**
+ * Games enabled in this edition, from a comma list like "TEBAK_KATA,TEKA_KATA".
+ * Unset/empty = every game (bundle edition). Unknown names throw so a typo never silently unlocks the bundle.
+ */
+export function parseEnabledGames(raw: string | undefined): GameType[] {
+  const names = (raw ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (names.length === 0) return [...GAME_TYPES];
+  const unknown = names.filter((n) => !isGameType(n));
+  if (unknown.length) throw new Error(`GAMES berisi game tidak dikenal: ${unknown.join(", ")}`);
+  return GAME_TYPES.filter((g) => names.includes(g));
+}

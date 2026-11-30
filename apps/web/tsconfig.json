@@ -33,7 +33,10 @@
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts",
-    ".next-test/types/**/*.ts"
+    ".next-test/types/**/*.ts",
+    "node_modules/.cache/next-claude/types/**/*.ts",
+    "node_modules/.cache/next-claude-build/types/**/*.ts",
+    "node_modules/.cache/next-build/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

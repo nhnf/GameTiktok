@@ -29,12 +29,15 @@ export function matematikaBanner(event: ServerEvent): BannerSpec | null {
       };
     }
     case "GIFT_GOAL_ACHIEVED": {
+      const multiplier = event.payload.goal.bossMultiplier ?? 3;
       return {
         durationMs: 3200,
         sound: "boss",
         dim: true,
         confetti: true,
         queue: true,
+        // The gift that reached the goal gets its notice / Top 10 explosion first.
+        delayMs: 1200,
         placement: "center",
         render: (motion) => (
           <div className="flex flex-col items-center gap-6 text-center">
@@ -44,31 +47,7 @@ export function matematikaBanner(event: ServerEvent): BannerSpec | null {
               </div>
               <div className="mt-4 font-display text-[48px] uppercase leading-tight text-white">
                 👑 SOAL BERIKUTNYA:<br />
-                <span className="text-yellow underline">BOSS ROUND (3× POIN)</span>
-              </div>
-            </div>
-          </div>
-        ),
-      };
-    }
-    case "STREAK_MILESTONE": {
-      const { player, streak, bonusPoints } = event.payload;
-      return {
-        durationMs: 2200,
-        sound: "winner",
-        placement: "center",
-        queue: true,
-        render: (motion) => (
-          <div className="flex flex-col items-center gap-6 text-center">
-            <div className={`rotate-2 rounded-nb border-6 border-ink bg-orange px-12 py-6 text-ink shadow-nb-xl ${motion ? "animate-pop-in" : ""}`}>
-              <div className="font-display text-[64px] font-black uppercase leading-none text-white">
-                🔥 {streak}X COMBO STREAK!
-              </div>
-              <div className="mt-2 font-display text-[40px] uppercase text-ink">
-                @{player.username}
-              </div>
-              <div className="mt-1 font-display text-[30px] font-black text-yellow">
-                +{bonusPoints} BONUS POIN!
+                <span className="text-yellow underline">BOSS ROUND ({multiplier}× POIN)</span>
               </div>
             </div>
           </div>

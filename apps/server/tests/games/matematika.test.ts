@@ -23,7 +23,7 @@ describe("Matematika LIVE", () => {
     await manager.endSession();
   });
 
-  it("pause keeps the remaining answer time instead of restarting it", async () => {
+  it("resume after pause starts a fresh question with full time, keeping a Boss Round", async () => {
     const manager = new GameSessionManager(new Broadcaster());
     await manager.startSession({ activeGame: "MATEMATIKA", matematika: { durationSeconds: 20 } });
     const before = manager.getHostState().mathQuestion!;
@@ -31,9 +31,47 @@ describe("Matematika LIVE", () => {
     expect(manager.getPublicState().mathQuestion!.endsAt).toBeNull();
     await manager.resumeSession();
     const after = manager.getHostState().mathQuestion!;
-    expect(after.questionId).toBe(before.questionId);
+    expect(after.questionId).not.toBe(before.questionId);
     expect(after.status).toBe("ACTIVE");
-    expect(Date.parse(after.endsAt!) - Date.now()).toBeLessThanOrEqual(20_000);
+    expect(Date.parse(after.endsAt!) - Date.now()).toBeGreaterThan(19_000);
+
+    manager.getMatematikaAdapter().setNextBoss(true);
+    await manager.getMatematikaAdapter().skipQuestion();
+    expect(manager.getHostState().mathQuestion!.isBoss).toBe(true);
+    await manager.pauseSession();
+    await manager.resumeSession();
+    expect(manager.getHostState().mathQuestion!.isBoss).toBe(true);
+    await manager.endSession();
+  });
+
+  it("an unanswered Boss is re-run once after a pause, not on every overtime rescue", async () => {
+    const manager = new GameSessionManager(new Broadcaster());
+    await manager.startSession({ activeGame: "MATEMATIKA", matematika: { autoNext: false, durationSeconds: 60 } });
+    manager.getMatematikaAdapter().setNextBoss(true);
+    await manager.getMatematikaAdapter().skipQuestion();
+    const bossAfterResumes: boolean[] = [];
+    for (let i = 0; i < 3; i++) {
+      await manager.pauseSession(); // overtime pauses the same way; a rescuing gift resumes
+      await manager.resumeSession();
+      bossAfterResumes.push(Boolean(manager.getHostState().mathQuestion!.isBoss));
+    }
+    expect(bossAfterResumes).toEqual([true, false, false]);
+    await manager.endSession();
+  });
+
+  it("a Boss Round already answered is not repeated when a gift rescues overtime", async () => {
+    const manager = new GameSessionManager(new Broadcaster());
+    await manager.startSession({ activeGame: "MATEMATIKA", giftGoalCoins: 10, matematika: { autoNext: false, durationSeconds: 60 } });
+    const game = manager.getMatematikaAdapter();
+    await manager.handleGift({ platformUserId: "a", username: "a", giftId: "x", diamondCount: 10, count: 1 });
+    await game.skipQuestion();
+    expect(manager.getHostState().mathQuestion!.isBoss).toBe(true);
+    await manager.handleComment({ platformUserId: "c", username: "c", rawComment: String(manager.getHostState().mathQuestion!.answer) });
+
+    await manager.pauseSession(); // same adapter path as the overtime pause + gift rescue
+    await manager.resumeSession();
+    expect(manager.getHostState().mathQuestion!.isBoss).toBe(false);
+    expect(manager.getHostState().giftGoal!.currentCoins).toBeLessThan(manager.getHostState().giftGoal!.targetCoins);
     await manager.endSession();
   });
 

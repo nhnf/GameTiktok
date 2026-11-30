@@ -64,6 +64,20 @@ export class PlayerRegistry {
     return { userId: p.platformUserId, username: p.username, displayName: p.displayName, avatarUrl: p.avatarUrl };
   }
 
+  /**
+   * Writes everyone's final score. Gift effects (points, opponent penalties, resets) only change
+   * the in-memory score, so without this the DB — and the champions list — would miss them.
+   * shortcut: an answer write still in flight at this moment may land on top; fine at session end.
+   */
+  async persistScores(): Promise<void> {
+    await Promise.all(
+      [...this.players.values()].map(async (p) => {
+        const id = await p.dbReady;
+        await prisma.sessionPlayer.update({ where: { id }, data: { points: p.points, wins: p.wins } });
+      }),
+    );
+  }
+
   resetAllPoints(): void {
     for (const player of this.players.values()) {
       player.points = 0;

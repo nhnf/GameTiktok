@@ -29,6 +29,9 @@ export type SessionServerEvent =
   | { type: "LIVE_TIMER_EXTENDED"; payload: { addedSeconds: number; coins: number; username: string; newEndsAt: string } }
   | { type: "LIVE_TIMER_OVERTIME"; payload: { graceEndsAt: string; graceSeconds: number } }
   | { type: "GIFT_REWARD"; payload: SessionGiftRewardView }
+  /** Host only: every comment as typed, for the dashboard chat panel. */
+  | { type: "LIVE_COMMENT"; payload: { id: string; userId: string; username: string; avatarUrl?: string; rawComment: string; createdAt: string } }
+  | { type: "NEW_FOLLOWER"; payload: { userId: string; username: string; avatarUrl?: string; bonusPoints: number } }
   | { type: "GIFT_GOAL_UPDATED"; payload: GiftGoalState }
   | { type: "GIFT_GOAL_ACHIEVED"; payload: { goal: GiftGoalState; reward: "BOSS_ROUND"; message: string } }
   | { type: "STREAK_MILESTONE"; payload: { player: PlayerRef; streak: number; bonusPoints: number } }

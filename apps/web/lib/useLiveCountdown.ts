@@ -4,6 +4,13 @@ import { useEffect, useState } from "react";
 import type { LiveSessionTimer } from "@tebak-kata/shared";
 
 /** "05:09" / "1:02:03". */
+/** Gift time bonus as words: "30 DETIK", "15 MENIT", "1 JAM 5 MENIT". */
+export function formatAddedTime(totalSeconds: number): string {
+  const s = Math.max(0, Math.round(totalSeconds));
+  const parts = [[Math.floor(s / 3600), "JAM"], [Math.floor((s % 3600) / 60), "MENIT"], [s % 60, "DETIK"]] as const;
+  return parts.filter(([n]) => n > 0).map(([n, unit]) => `${n} ${unit}`).join(" ") || "0 DETIK";
+}
+
 export function formatDuration(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds));
   const hours = Math.floor(s / 3600);

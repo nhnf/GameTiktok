@@ -6,9 +6,9 @@ import {
   DEFAULT_MATH_CONFIG,
   DEFAULT_SCORING,
   DEFAULT_TEKA_KATA_CONFIG,
-  isGameType,
   type SessionSettings,
 } from "@tebak-kata/shared";
+import { env, isEnabledGame } from "../env.js";
 
 export function defaultSessionSettings(): SessionSettings {
   return {
@@ -16,7 +16,7 @@ export function defaultSessionSettings(): SessionSettings {
     bossEveryNWords: DEFAULT_BOSS_EVERY_N_WORDS,
     antiRepeatWindow: DEFAULT_ANTI_REPEAT_WINDOW,
     mockTikTokEnabled: true,
-    activeGame: "TEBAK_KATA",
+    activeGame: env.games[0],
     tekaKata: { ...DEFAULT_TEKA_KATA_CONFIG },
     matematika: { ...DEFAULT_MATH_CONFIG },
     liveTimer: { ...DEFAULT_LIVE_TIMER },
@@ -37,10 +37,12 @@ export function mergeSettings(base: SessionSettings, partial: Partial<SessionSet
     tekaKata: { ...base.tekaKata, ...(partial.tekaKata ?? {}) },
     matematika: { ...base.matematika, ...(partial.matematika ?? {}) },
     liveTimer: { ...DEFAULT_LIVE_TIMER, ...base.liveTimer, ...(partial.liveTimer ?? {}) },
+    // One game's rules are replaced as a whole; other games keep theirs.
+    giftRules: { ...base.giftRules, ...(partial.giftRules ?? {}) },
   };
   // Tarik Tambang keeps its own config table (Admin/host saves it there).
   delete merged.mathBattle;
-  if (!isGameType(merged.activeGame)) merged.activeGame = base.activeGame ?? "TEBAK_KATA";
+  if (!isEnabledGame(merged.activeGame)) merged.activeGame = isEnabledGame(base.activeGame) ? base.activeGame : env.games[0];
   return merged;
 }
 

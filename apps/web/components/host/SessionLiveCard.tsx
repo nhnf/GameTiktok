@@ -83,7 +83,16 @@ export function SessionLiveCard({ token, hostState }: { token: string; hostState
               <div className="font-mono text-2xl font-black leading-none">{formatDuration(overtime ? grace : remaining)}</div>
             </div>
             <div className="text-right text-[11px] font-bold">
-              <div className="font-mono text-ink">{coinRuleLabel(timer.secondsPerCoin)}</div>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy !== null}
+                onClick={() => void run("timerOff", () => api.setLiveTimerEnabled(token, false))}
+                className="mb-1 h-6 px-2 text-[10px]"
+              >
+                ⏹ Matikan waktu
+              </Button>
+              <div className="font-mono text-ink">{timer.maxReached ? "Batas durasi tercapai" : coinRuleLabel(timer.secondsPerCoin)}</div>
               {timer.secondsAddedByGifts > 0 && <div className="text-muted">+{Math.round(timer.secondsAddedByGifts / 60)} menit dari gift</div>}
             </div>
           </div>
@@ -131,6 +140,21 @@ export function SessionLiveCard({ token, hostState }: { token: string; hostState
                 </button>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {!timer && (
+        <div className="mb-3 rounded-nb-sm border-2 border-ink bg-white p-2.5">
+          <div className="text-[10px] font-black uppercase tracking-wider text-muted">Waktu live</div>
+          <div className="text-sm font-black">∞ Tanpa batas waktu</div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-ink/10 pt-2">
+            <span className="text-[11px] font-bold text-muted">⏱ Nyalakan lagi:</span>
+            {[5, 10, 15, 30, 60].map((m) => (
+              <Button key={m} size="sm" variant="secondary" disabled={busy !== null} onClick={() => void run("timerOn", () => api.setLiveTimerEnabled(token, true, m))} className="h-7 px-2 text-xs">
+                {m} mnt
+              </Button>
+            ))}
           </div>
         </div>
       )}

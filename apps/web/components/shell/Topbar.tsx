@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { GAME_INFO, GAME_TYPES, type GameStateHost, type GameType, type LiveSessionTimer, type SessionStatus } from "@tebak-kata/shared";
+import { GAME_INFO, type GameStateHost, type GameType, type LiveSessionTimer, type SessionStatus } from "@tebak-kata/shared";
 import type { AppConfig } from "@/lib/api";
 import type { ConnectionStatus } from "@/lib/useGameSocket";
 import { GameSwitchModal } from "./GameSwitchModal";
 import { LiveTimerPill } from "./LiveTimerPill";
+import { ENABLED_GAMES } from "@/games/nav";
 
 const SESSION_PILL: Record<SessionStatus, { text: string; tone: string }> = {
   CREATED: { text: "Belum mulai", tone: "bg-white" },
@@ -55,13 +56,13 @@ export function Topbar({ token, subtitle, activeGame, status, socketStatus, conf
 
   return (
     <>
-      <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b-3 border-ink bg-yellow px-5 text-ink">
+      <header className="flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b-3 border-ink bg-yellow px-3 py-2 text-ink lg:h-16 lg:flex-nowrap lg:px-5 lg:py-0">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="shrink-0 -rotate-1 rounded-nb-sm border-3 border-ink bg-white px-3 py-1 font-display text-lg uppercase leading-none shadow-nb-sm">
+          <span className="hidden shrink-0 -rotate-1 rounded-nb-sm border-3 border-ink bg-white px-3 py-1 font-display text-lg uppercase sm:inline leading-none shadow-nb-sm">
             Interactive LIVE
           </span>
 
-          {activeGame && token && (
+          {activeGame && token && ENABLED_GAMES.length > 1 && (
             <label className="flex items-center gap-1.5 rounded-nb-sm border-2 border-ink bg-white px-2 py-1 shadow-nb-sm">
               <span className="text-[11px] font-bold uppercase text-muted">Game:</span>
               <select
@@ -70,7 +71,7 @@ export function Topbar({ token, subtitle, activeGame, status, socketStatus, conf
                 className="cursor-pointer bg-transparent font-display text-sm uppercase tracking-wide text-ink outline-none"
                 aria-label="Pilih game"
               >
-                {GAME_TYPES.map((game) => (
+                {ENABLED_GAMES.map((game) => (
                   <option key={game} value={game}>
                     {GAME_INFO[game].emoji} {GAME_INFO[game].label}
                   </option>
@@ -82,7 +83,7 @@ export function Topbar({ token, subtitle, activeGame, status, socketStatus, conf
           {subtitle && <span className="truncate text-xs font-bold uppercase tracking-widest">{subtitle}</span>}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap lg:gap-2.5">
           {timer && live && <LiveTimerPill timer={timer} paused={status === "PAUSED"} />}
           {sourceText && <Pill tone={live && !sourceOk ? "bg-orange" : "bg-white"}>{sourceText}</Pill>}
           {socketStatus && <Pill tone={SOCKET_PILL[socketStatus].tone}>{SOCKET_PILL[socketStatus].text}</Pill>}

@@ -9,6 +9,11 @@ import { GameSessionManager } from "./core/session/sessionManager.js";
 import type { LiveAdapter } from "./core/live/liveAdapter.js";
 import { MockTikTokAdapter } from "./core/live/mockTikTokAdapter.js";
 import { TikTokLiveAdapter } from "./core/live/tiktokLiveAdapter.js";
+import { AutoLive } from "./core/live/autoLive.js";
+import { StreamlabsClient } from "./core/live/streamlabs.js";
+import { RtmpOutput } from "./core/live/rtmpOutput.js";
+import { TikTokStreamApi } from "./core/live/tiktokStreamApi.js";
+import { VpsStream } from "./core/live/vpsStream.js";
 import { configRouter } from "./core/routes/config.js";
 import { stateRouter } from "./core/routes/state.js";
 import { sessionRouter } from "./core/routes/session.js";
@@ -32,8 +37,53 @@ const liveAdapter: LiveAdapter =
     : new MockTikTokAdapter(manager);
 
 // Disconnect from TikTok / stop the simulator whenever a session ends (host or timer).
-manager.onSessionEnded(() => liveAdapter.stop());
-manager.setLiveSourceProbe(() => ({ kind: liveAdapter.kind, running: liveAdapter.isRunning(), status: liveAdapter.describe?.() ?? "" }));
+// Goes live either through Streamlabs Desktop on this PC, or (VPS) by itself: TikTok key from Streamlabs' API + ffmpeg.
+const streamer =
+  env.liveOutput === "vps"
+    ? new VpsStream(
+        new TikTokStreamApi({ token: env.streamlabsTiktokToken, title: env.streamTitle, category: env.streamCategory, audienceType: env.streamAudience }),
+        new RtmpOutput({
+          display: env.streamDisplay,
+          size: env.streamSize,
+          fps: env.streamFps,
+          bitrate: env.streamBitrate,
+          audioSource: env.streamAudioSource,
+          music: env.streamMusic,
+          musicVolume: env.streamMusicVolume,
+        }),
+      )
+    : new StreamlabsClient({ pipe: process.env.STREAMLABS_PIPE || undefined });
+if (env.liveOutput === "vps" && !env.streamlabsTiktokToken) console.warn("[stream] LIVE_OUTPUT=vps but STREAMLABS_TIKTOK_TOKEN is empty");
+const autoLive = new AutoLive({
+  output: env.liveOutput,
+  streamingStatus: () => streamer.status(),
+  settings: () => manager.getSettings().autoLive,
+  isLive: () => manager.isLive(),
+  stopStreaming: () => streamer.stopStreaming(),
+  startStreaming: () => streamer.startStreaming(),
+  startSession: async () => {
+    await manager.startSession({});
+    if (manager.getSettings().mockTikTokEnabled) {
+      // The adapter keeps retrying until TikTok shows the new LIVE room.
+      await liveAdapter.start().catch((err: unknown) => console.warn("[autoLive] live source:", (err as Error).message));
+    }
+  },
+  changed: () => manager.broadcastFullState(),
+});
+
+manager.onSessionEnded(() => {
+  liveAdapter.stop();
+  // Both "Akhiri LIVE" and the session time running out restart the stream.
+  autoLive.sessionEnded();
+});
+manager.setAutoLiveProbe(() => autoLive.state());
+void autoLive.refreshStreaming();
+manager.setLiveSourceProbe(() => ({
+  kind: liveAdapter.kind,
+  running: liveAdapter.isRunning(),
+  status: liveAdapter.describe?.() ?? "",
+  account: liveAdapter.connectedAccount?.() ?? null,
+}));
 
 const app = express();
 app.use(cors({ origin: env.webOrigin }));
@@ -45,8 +95,8 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/config", configRouter());
 app.use("/api/state", stateRouter(manager));
-app.use("/api/session", sessionRouter(manager, liveAdapter));
-app.use("/api/admin/settings", settingsRouter(manager, liveAdapter));
+app.use("/api/session", sessionRouter(manager, liveAdapter, autoLive));
+app.use("/api/admin/settings", settingsRouter(manager, liveAdapter, autoLive));
 app.use("/api/admin/gifts", wordGiftsRouter());
 app.use("/api/mock", mockRouter(manager));
 mountGameRoutes(app, manager);
@@ -84,8 +134,10 @@ httpServer.on("error", (err: NodeJS.ErrnoException) => {
 
 const shutdown = () => {
   liveAdapter.stop();
-  httpServer.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 2000).unref();
+  // Don't leave a TikTok LIVE open with nothing streaming to it.
+  const ending = streamer instanceof VpsStream ? streamer.stopStreaming().catch(() => {}) : Promise.resolve();
+  void ending.finally(() => httpServer.close(() => process.exit(0)));
+  setTimeout(() => process.exit(0), 4000).unref();
 };
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);

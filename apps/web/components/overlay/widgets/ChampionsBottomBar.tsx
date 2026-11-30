@@ -39,7 +39,7 @@ export function ChampionsBottomBar({
   const list = (champions ?? []).slice(0, maxEntries);
 
   return (
-    <div className="w-full overflow-hidden rounded-nb border-5 border-ink bg-white shadow-nb-lg">
+    <div data-gift-anchor className="w-full overflow-hidden rounded-nb border-5 border-ink bg-white shadow-nb-lg">
       <div className="flex items-center border-b-3 border-ink bg-yellow px-4 py-2">
         <div className="flex items-center gap-2">
           <span className="text-[20px] leading-none">👑</span>
